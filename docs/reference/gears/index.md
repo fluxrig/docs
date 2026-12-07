@@ -20,6 +20,11 @@ These gears are mature, optimized, and available for production use in the curre
 *   **[ISO 20022 codec gear](codec_iso20022.md)**: ISO 20022 XML to a structured fluxMsg and back, driven by a protocol spec. The first profile is `rtp`, for the RTP network of The Clearing House.
 *   **[Translate gear](translate.md)**: Translates a message between two protocol specs, alias to alias, as a translation spec says.
 
+## Experimental
+These gears are available and tested. Their contract (ports, configuration, emitted data) may still change between minor versions, and the changelog names each change.
+
+*   **[Observer gear](observer.md)**: Watches requests and their replies pass, unchanged, and measures the round trip between them, for any protocol.
+
 ## Roadmap
 These gears are currently in the **Architectural Proposal** or **Early Beta** phase.
 

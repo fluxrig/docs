@@ -1,0 +1,194 @@
+---
+slug: /reference/platform/audit-trail
+title: Audit trail
+---
+
+# Audit trail
+
+The Mixer can keep an audit trail: a record of what happened on the control plane, and of the evidence that producers write to it, sealed so that a reader can tell an altered record from an intact one. The trail is off by default. A deployment that does not audit pays for no stream.
+
+## How the trail works
+
+The trail uses two JetStream streams on the Mixer's NATS.
+
+- The raw stream (`record.stream`, default `flux-record`) takes records under `record.subjects` (default `flux.record.>`). Producers publish to it directly, or through the API and the CLI.
+- The seal stream (`record.seal_stream`, default `flux-record-seals`) holds sealed batches. With `registry.lease_enabled`, only the lease holder appends to it.
+
+Every `record.seal_interval` (default `60s`), the Mixer reads the new raw records and appends one seal. A seal carries:
+
+- its entries, each with its subject, sequence and time,
+- the hash of the previous seal, so the seals form a chain,
+- the digest of its entries,
+- an Ed25519 signature by the issuer, and the issuer's public key.
+
+A seal holds at most `record.seal_max_entries` entries and `record.seal_max_bytes` bytes. The raw stream keeps records for `record.max_age` (default 90 days). The seal carries its entries, so the trail does not depend on the raw stream after sealing.
+
+Every read and write of the trail through the API is itself recorded. A query, an export, a verification or a write records an `access` event with its actor and its filter or subject before it runs, and a second event with its result. The Mixer refuses the operation when it cannot record the first event.
+
+With `record.emit_control_plane` (required when the trail is on), the Mixer also records each control-plane change it makes: scenario import and activation, Rack approval and removal, and spec import.
+
+## What a seal proves, and what it does not
+
+A seal proves that its entries did not change after the seal was made, and that an issuer the operator trusts made it. `fluxrig record verify` replays the whole chain: index order, hash links, entry digests and signatures. It exits non-zero on the first seal that does not verify.
+
+A seal does not prove who wrote a record. In the embedded mode, a client that reaches the bus port can write records under any subject. See [Security](../architecture/security.md) for who can write to the trail in each mode.
+
+## The copy outside the Mixer
+
+`record.sink = "storage"` copies each seal to the store that `[observability.storage]` configures: local, S3, NATS or OTLP. A local copy is per Mixer. Use S3, NATS or OTLP for a copy outside the Mixer. The S3, NATS and OTLP stores need `registry.lease_enabled`.
+
+A seal goes to the key `<sink_prefix>/YYYY/MM/DD/records_<first_seq>.jsonl`, where the date is the time of its first entry. A remote sink (S3 or OTLP) may reach only the hosts in `record.sink_hosts`. The list is per environment, and the Mixer refuses to start when the sink's host is not in it.
+
+When the sink is S3 or NATS, `fluxrig record verify` also reads the newest seal in the sink. The check passes when the trail holds that seal with the same hash. It fails with 409 when the sink holds a seal that the trail does not, or a seal with another hash at the same index. That catches a trail cut below the copy.
+
+### Known limitation: a new chain overwrites the copy
+
+The copy outside the Mixer does not survive the loss of the Mixer's trail today. A Mixer that loses its JetStream store starts a new chain at seal 1. Its seals go to the same keys as the seals of the old chain when their first entries fall on the same day, and they replace them. `fluxrig record verify` then passes against the new chain, because the newest seal in the sink is one of its own.
+
+While the trail is empty and the sink still holds seals, `fluxrig record verify` answers 404 (`the chain has no seals yet`), not 409.
+
+Until this is fixed:
+
+- After a Mixer loses its store, set a new `record.sink_prefix` before it starts again, so the new chain writes beside the old one and the old one stays intact.
+- Protect the copy at the store. Use a bucket with object versioning or object lock, so a replaced object stays recoverable.
+- Do not read a passed verification as proof that the copy is complete after a Mixer lost its store.
+
+## Keys
+
+The issuer signs seals with an Ed25519 key that is not the cluster key. A signature made with the cluster key would let a Rack sign a seal.
+
+```bash
+fluxrig record keygen --out /etc/fluxrig/record.key
+```
+
+The command writes the private key as PKCS 8 PEM, readable by its owner only, and the public key in hex to `--pub-out` (default: `<out>.pub`). Mount the private key as `record.signing_key_file` on every Mixer, since any Mixer may become the lease holder. Put the public key in `record.trusted_signers_file`, one key per line, on every Mixer. After a rotation, keep the old public keys in the file, so earlier seals still verify.
+
+### Key rotation
+
+1. Run `fluxrig record keygen` to write a new key pair.
+2. Add the new public key to `record.trusted_signers_file` on every Mixer. Keep every old public key in the file.
+3. Restart the Mixers one at a time, still with the old private key, so every Mixer loads the new trust file.
+4. Set `record.signing_key_file` to the new private key on every Mixer.
+5. Restart the Mixers one at a time. The lease holder signs new seals with the new key, and the chain continues from the previous seal.
+6. Keep the old public keys while the trail holds seals that they signed.
+
+## Configuration
+
+The `[record]` section of `fluxrig-mixer.toml`.
+
+| Field | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `enabled` | `bool` | `false` | Turns the trail on. |
+| `stream` | `string` | `"flux-record"` | The raw stream. Must differ from `seal_stream`. |
+| `subjects` | `[]string` | `["flux.record.>"]` | The subjects of the raw stream. |
+| `max_age` | `string` | `"2160h"` | Retention of the raw records. Must be longer than `seal_interval`. |
+| `max_bytes` | `int` | `1073741824` | Size limit of the raw stream. |
+| `seal_stream` | `string` | `"flux-record-seals"` | The stream of seals. |
+| `seal_subject` | `string` | `"flux.record-seal"` | The subject of a seal. A concrete subject, outside `subjects`. |
+| `seal_interval` | `string` | `"60s"` | How often the Mixer appends a seal. |
+| `seal_max_bytes` | `int` | `1048576` | Largest seal. A write larger than this is refused with 413. |
+| `seal_max_entries` | `int` | `1000` | Most entries in one seal. |
+| `query_max_entries` | `int` | `10000` | Most entries one query or export keeps in memory. |
+| `query_max_bytes` | `int` | `67108864` | Most payload bytes one query or export keeps in memory. |
+| `signing_key_file` | `string` | `""` | The issuer's Ed25519 private key. Required when the trail is on. |
+| `trusted_signers_file` | `string` | `""` | The trusted public keys, one per line in hex. Required when the trail is on. Use the same file on every Mixer. |
+| `sink` | `string` | `"none"` | `none` keeps the chain only on the bus. `storage` copies each seal to `[observability.storage]`. |
+| `sink_prefix` | `string` | `"records"` | Key prefix of a seal in the sink. |
+| `sink_hosts` | `[]string` | `[]` | The hosts a remote sink may reach: the host of the S3 endpoint or of the OTLP collector. A local, DuckDB or NATS sink needs no entry. |
+| `emit_control_plane` | `bool` | `true` | Records each control-plane change. Must be `true` when the trail is on, since reads of the trail are recorded through it. |
+
+```toml
+[record]
+  enabled = true
+  signing_key_file = "/etc/fluxrig/record.key"
+  trusted_signers_file = "/etc/fluxrig/record-trusted-signers.txt"
+  sink = "storage"
+  sink_hosts = ["s3.internal.example"]
+
+[registry]
+  lease_enabled = true
+
+[observability.storage]
+  type = "s3"
+
+[observability.storage.s3]
+  endpoint = "s3.internal.example"
+  bucket = "fluxrig-audit"
+```
+
+## Commands
+
+The `record` commands ask the Mixer API, so they work from any host that reaches a Mixer. They answer from the sealed chain, never from the raw stream. Each one except `keygen` takes `--api-url` (default `http://localhost:8090`) and `--api-token`, or `FLUXRIG_API_TOKEN`.
+
+| Command | What it does |
+| :--- | :--- |
+| `fluxrig record query` | Searches the sealed trail by `--from`, `--to` (RFC 3339, inclusive), `--subject` (a prefix) and `--attr key=value` (repeatable). `--limit` bounds the answer. |
+| `fluxrig record export` | Exports the sealed trail as JSON Lines, with the same filters. `--out` writes to a file. |
+| `fluxrig record verify` | Replays the chain and checks every signature, and the sink head when the sink is S3 or NATS. Exits non-zero when something does not verify. |
+| `fluxrig record write` | Writes one JSON object (`--file`, or `-` for stdin) under one concrete subject (`--subject`) of `record.subjects`. |
+| `fluxrig record keygen` | Creates the issuer's key pair. |
+
+```bash
+fluxrig record write --subject flux.record.test.run42 --file result.json
+fluxrig record query --subject flux.record.test --from 2026-12-01T00:00:00Z
+fluxrig record verify
+```
+
+A healthy verification with an S3 or NATS sink answers:
+
+```text
+ok: 2 seal(s), 17 record(s), sequences 1 to 17
+ok: the sink's newest seal, 1, is in the trail with the same hash
+signer: 5fd21c5af2f2b00fdbf7aae115f0ae189a888f272b72b93b5f657f4b4a8bf9f6
+```
+
+The same operations are in the [API](api.mdx): `GET /api/v1/records`, `GET /api/v1/records/export`, `POST /api/v1/records/verify` and `POST /api/v1/records?subject=...`. A query or verification answers 409 when the chain does not verify, and every endpoint answers 501 when the trail is off.
+
+## FINOS Common Cloud Controls
+
+The table maps the trail to the Logging catalog of the
+[FINOS Common Cloud Controls](https://github.com/finos/common-cloud-controls)
+(CCC.Logging, v2026.11), and to the Core controls it imports that concern the
+trail. A control is met only where the code enforces it. Where the control is
+the operator's to configure, the table says so.
+
+| Control | Status | What fluxrig does |
+| :--- | :--- | :--- |
+| CCC.Logging.CN01 Centralized log aggregation | Partial | Control-plane events and producer records share one raw stream. Rack and cloud provider logs reach the Mixer only through their own producers. |
+| CCC.Logging.CN02 Retention | Partial | `record.max_age` bounds the raw records before sealing, 2160h by default. Seals have no age limit. The retention of the trail is the operator's decision: the catalog sets no duration. |
+| CCC.Logging.CN03 Object lock | Operator | The sink writes to S3 or a NATS object store. Object lock on that bucket is configured outside the Mixer. The local copy has no write-once protection. |
+| CCC.Logging.CN04 Restrict field access | Not met | The trail has no field masking, and the API authenticates with one token, so there is no per-user field restriction. |
+| CCC.Logging.CN05 Bucket not public | Operator | The Mixer does not check the access policy of the bucket. |
+| CCC.Logging.CN06 Exfiltration alert | Partial | Queries and exports are counted, and each read is an `access` event. The Mixer runs no alert rule. |
+| CCC.Logging.CN07 Tamper alert | Partial | The Mixer logs a repair of the record streams. It raises no alert. |
+| CCC.Logging.CN08 Sink in the trust perimeter | Met for object stores | A remote S3 or OTLP sink starts only when its host is in `record.sink_hosts`, which is per environment. |
+| CCC.Logging.CN09 Ingestion failure alert | Partial | Sink and raw publish failures are counted. No alert is raised. A gap in the raw stream is stated as missing in the next seal. |
+| CCC.Logging.CN10 Entry boundaries | Met for sealing | A raw record that is not one JSON object is left out of the seal, its sequence is stated as missing, and `rejected_entries` counts it. The write endpoint takes only one JSON object. |
+| CCC.Core.CN04 Log all access and changes | Partial | Control-plane changes, reads of the trail and writes to it are recorded, and an action that cannot be recorded is refused. Reads of other data are not recorded. |
+| CCC.Core.CN09 Integrity of access logs | Partial | Seals are signed and chained, and verification compares the trail with the newest seal of an S3 or NATS sink. A new chain can replace the copy in the sink: see the [known limitation](#known-limitation-a-new-chain-overwrites-the-copy). |
+| CCC.Core.CN11 Protect encryption keys | Operator | The signing key is a file the operator mounts. The Mixer does not check its permissions. |
+| CCC.Core.CN16 Alert on protective configuration changes | Not met | |
+
+NATS replicas do not replace a backup of the trail.
+
+## Metrics
+
+The Mixer exports these counters.
+
+| Metric | What it counts |
+| :--- | :--- |
+| `flux.mixer.record.seals` | Sealed batches. |
+| `flux.mixer.record.entries` | Records included in sealed batches. |
+| `flux.mixer.record.seal_failures` | Seal attempts that failed. |
+| `flux.mixer.record.sink_failures` | Seal copies that the sink refused. |
+| `flux.mixer.record.verify_attempts` | Verification requests. |
+| `flux.mixer.record.verify_failures` | Verifications that failed. |
+| `flux.mixer.record.query_attempts` | Query requests. |
+| `flux.mixer.record.queries` | Queries answered. |
+| `flux.mixer.record.query_entries` | Records returned by queries. |
+| `flux.mixer.record.export_attempts` | Export requests. |
+| `flux.mixer.record.exports` | Exports answered. |
+| `flux.mixer.record.raw_publish_failures` | Records of the Mixer itself that failed to publish. |
+| `flux.mixer.record.rejected_entries` | Raw records left out of a seal because they are not one JSON object. The seal states their sequences as missing. |
+
+The Mixer sends no alerts on the trail. Alert on `seal_failures`, `sink_failures` and `verify_failures` in your monitoring.

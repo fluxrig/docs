@@ -86,9 +86,12 @@ Each user allows `publish` and `subscribe` on these subjects, and sets `allow_re
 | Publish | The subject of each wire that the Rack consumes, for the sync probe |
 | Publish | The JetStream API calls of the Rack: consumers on its enrollment, notification and scenario subjects, on the wires it consumes and on its telemetry handshake, and the acknowledgements on its streams |
 | Publish | What the manifest of each gear declares: the connection events it reads, and the key-value buckets it reads, writes or creates |
+| Publish | For a gear that controls load runs: `flux.ctrl.<target>` for each of its targets, and its evidence under `<record_subject>.<rack>.>` |
+| Publish | `flux.runstats.<controller>.<rack>` for each gear of the Rack that a run controller of the scenario targets, under the name of this Rack only |
 | Publish | `flux.ctrl.link.<gear>`, the link state of each gear of the Rack |
 | Subscribe | `_INBOX_<rack>.>`, the reply inbox of the Rack |
 | Subscribe | `flux.ctrl.<gear>` for each gear of the Rack, and `flux.ctrl.link.<gear>` of each I/O gear that a gear of the Rack is bound to |
+| Subscribe | `flux.runstats.<controller>.>` for each run controller of the Rack |
 
 A gear declares what it does on the bus besides its wires in `BusNeeds` of its manifest. A gear type that declares nothing gets only what every gear needs.
 
@@ -107,7 +110,7 @@ Do not grant Rack users publish or subscribe access to `flux.mixer.control.>`. `
 | Purpose | Algorithm | Implementation |
 | :--- | :--- | :--- |
 | **Signatures** | Ed25519 | Component identity & state |
-| **Encryption** | ChaCha20-Poly1305 (default) or AES-256-GCM | Data at rest (the bus message store). TLS 1.3 for transport/session. |
+| **Encryption** | ChaCha20-Poly1305 (default) or AES-256-GCM | Data at rest (the bus message store). Transport uses TLS 1.2 or later. |
 | **Hashing** | BLAKE3 / SHA-256| Integrity checks |
 | **IDs** | UUID v7 | Time-sortable unique IDs |
 

@@ -159,7 +159,7 @@ spec:
 
   # The protocol specs that this translation connects.
   specs:
-    card: "iso8583-v87-ascii:v3.0.0"
+    card: "iso8583-v87-ascii:v3.1.0"
     rail: "iso20022-rtp:v1.0.0"
 
   # The participant identifier of the operator on the rail. It goes into the
@@ -280,7 +280,7 @@ gears:
     type: "codec_iso8583"
     deploy: "rack-switch"
     config:
-      spec_path: "iso8583-v87-ascii:v3.0.0"
+      spec_path: "iso8583-v87-ascii:v3.1.0"
       direction: "decode"
       on_error: "reject"
 
@@ -372,7 +372,7 @@ gears:
     type: "codec_iso8583"
     deploy: "rack-switch"
     config:
-      spec_path: "iso8583-v87-ascii:v3.0.0"
+      spec_path: "iso8583-v87-ascii:v3.1.0"
       direction: "encode"
       on_error: "reject"
 

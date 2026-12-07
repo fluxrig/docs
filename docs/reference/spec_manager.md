@@ -85,7 +85,7 @@ resolves to.
 
 ```
 NAME               VERSION          IMPORTED              SIZE     HASH          TITLE
-iso8583-v87-ascii  v3.0.0 (latest)  2026-10-20 14:58 UTC  32.4 KB  0f4aa6aad084  ISO 8583:1987 (ASCII)
+iso8583-v87-ascii  v3.1.0 (latest)  2026-12-05 16:29 UTC  32.8 KB  e25306fd6284  ISO 8583:1987 (ASCII)
 ```
 
 The system orders a history by version, newest first, and **not** by arrival. It imports
