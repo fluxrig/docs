@@ -74,8 +74,9 @@ What the bus checks depends on its mode. `snake.root_ca_file` verifies the serve
 
 - The embedded server has no users and no permissions. Anyone who can reach the port of the bus can connect and subscribe to every subject.
 - It does not authenticate a client by its certificate. The Mixer connects to its own server with no client certificate, so `snake.tls_verify` is not usable in this mode.
+- It does not know who writes to the audit trail. A client that reaches the port can write records, and the report of a load run, under any name. A seal proves that a sealed entry did not change after it was sealed. It does not prove who wrote the entry.
 
-Keep the port on a network that only your Racks and your Mixer can reach.
+Keep the port on a network that only your Racks and your Mixer can reach. For production, and for any evidence that a third party must trust, use the external mode with a NATS user for each Rack.
 
 **External mode (`snake.external = true`).** The Mixers and the Racks connect to a NATS cluster that the operator runs. That cluster decides which clients connect and what each client can do. A Mixer or a Rack proves who it is in one of two ways:
 
@@ -85,6 +86,8 @@ Keep the port on a network that only your Racks and your Mixer can reach.
 #### Permissions for each Rack
 
 `fluxrig scenario permissions` writes one NATS user for each Rack of one or more scenario files. Each user can use only the subjects that its Rack uses: its own messages, events and notifications, the wires it consumes, the events its gears read and the buckets they use. Put the users in the authorization block of the external NATS. Write them again when a scenario changes. The subjects and the command are in the [security reference](../reference/security_reference.md#nats-users-for-each-rack).
+
+A gear that controls load runs, such as `sim_load`, declares it to the command. Its Rack may then send commands to the gears that the run starts, read their reports on `flux.runstats.<controller>.>`, and publish its evidence on `flux.record.test.<rack>.>`, under its own name. Each Rack where one of those gears runs may publish the report of that gear on `flux.runstats.<controller>.<rack>`, under its own name only. So the subject of a report says which Rack sent it, and the controller refuses a report that does not come from the Rack its target is declared on. A Rack cannot report as another Rack, send commands to the gears of a run it does not control, or write evidence under the name of another Rack.
 
 Forwarded control writes use `flux.mixer.control.>` and carry no caller identity. Keep this subject outside Rack permissions. See [the security reference](../reference/security_reference.md#nats-users-for-each-rack).
 

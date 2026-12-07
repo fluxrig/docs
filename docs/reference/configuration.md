@@ -431,6 +431,9 @@ The `tier` setting does not select a backend. Where the Mixer keeps the telemetr
 
 ---
 
+### `[Record]`
+The audit trail. Its keys, how it seals and how it is verified are in the [audit trail reference](audit_trail.md).
+
 ### `[Observability]`
 Global observability settings.
 

@@ -12,6 +12,49 @@ This page lists what you do to move a running fleet from one release to the next
 
 The page starts at v0.13. For an upgrade from an earlier release, read the BREAKING entries of each release you cross in the changelog.
 
+## From v0.16 to v0.17 {#v016-to-v017}
+
+Upgrade the Mixer, then every Rack, in the same maintenance window. A Rack of v0.16 still stores a binary field as hex text, and the mixed-version behaviour of this change was not tested.
+
+### Check the gears and mappings that read a binary field
+
+Do this if a gear, a script or a mapping reads a field of type `Binary` or `Hex` from a message.
+
+- A `Binary` or `Hex` element now arrives as bytes. In v0.16 it arrived as the hex text of those bytes.
+- A check that compared the value with hex text, or decoded it from hex, must read bytes now. Remove the decode step.
+- Each mapping that reads such a field must be checked against bytes before the upgrade goes into production.
+- Text fields are unchanged.
+
+### Check the specs that repeat an alias
+
+Do this if a spec gives two elements the same alias, or an alias that starts with `iso8583.`.
+
+v0.17 refuses such a spec when it loads. In v0.16 the encoder wrote one value into every element that shared the alias. Give each element its own alias before the upgrade.
+
+### Check the message rules without a usage
+
+Do this if a message rule in a spec omits `usage`.
+
+v0.17 reads such a rule as `optional`. A `usage` outside `mandatory`, `optional` and `forbidden` is refused when the spec loads. Set `usage` explicitly on every rule that must be present.
+
+### Move to the reference spec v3.1.0, if you use it
+
+Do this if a scenario or a translation spec names `iso8583-v87-ascii:v3.0.0`.
+
+- The reference spec is now `iso8583-v87-ascii:v3.1.0`. Its 0110 and 0210 carry DE 41, the terminal ID, echoed from the request, so a reply pairs with its request by terminal and STAN.
+- Its 0410 and 0810 echo the STAN (DE 11) of their request. A responder that answers a reversal or a network request returns that STAN, not a new one.
+- Its `correlate_on` is `[stan, terminal_id]`: the keys a response carries.
+- A store that holds `v3.0.0` keeps it, and the scenarios pinned to it run as before.
+- To use the new version, import `examples/specs/iso8583-v87-ascii.yaml`, and change each `iso8583-v87-ascii:v3.0.0` reference to `iso8583-v87-ascii:v3.1.0`.
+
+### What does not change
+
+- The reference spec `iso8583-v87-ascii:v3.0.0` of v0.16 loads unchanged.
+- A field's attributes may now go under a `wire:` subsection of its own entry. The v0.16 form, with the attributes in `spec.wire.fields`, still loads.
+- The [audit trail](audit_trail.md) is new and off by default. A Mixer configuration of v0.16 starts unchanged.
+- The NATS users that `fluxrig scenario permissions` wrote for v0.16 stay valid. Generate them again only for a scenario with a gear that controls load runs, which needs the new run report subjects.
+- The Conductor's metrics and the observer gear are new. No existing key changes.
+
 ## From v0.15 to v0.16 {#v015-to-v016}
 
 No existing configuration key changes. The `coatcheck` gear has one new key, `delete_on_restore`, which is off by default. The NATS users that `fluxrig scenario permissions` wrote for v0.15 stay valid, also with the new key on. The changes are in the Rack: the `coatcheck` gear and the ISO 8583 codec.

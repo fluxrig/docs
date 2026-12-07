@@ -62,6 +62,26 @@ Translates a message between two protocol specs, alias to alias, as a translatio
 
 ---
 
+## Architecture
+
+```mermaid
+graph LR
+    subgraph translate ["translate"]
+        direction LR
+        IN((in)) --> CHECK["Check codec.spec_id and<br/>codec.spec_version"]
+        CHECK --> MAP["Bindings and lookups<br/>(translation spec)"]
+        MAP --> VAL["Validation<br/>(off, warn, enforce)"]
+        VAL --> OUT((out))
+        VAL -- "on_error: reject" --> ERR((error))
+    end
+    Dec["Decoded message<br/>of the source spec"] ==> IN
+    OUT ==> Enc["The same message with the target fields,<br/>toward the target codec"]
+    ERR ==> Rej["Rejected message<br/>(error.reason)"]
+```
+
+The gear works on decoded fields only. A codec gear before it decodes the
+source protocol, and a codec gear after it encodes the target protocol.
+
 ## The translation spec
 
 A translation spec is a document of the fluxrig spec family with `kind: translation`. It has its own name, version and hash, and fluxrig stores it like a protocol spec. It refers to the protocol specs that it connects, and it changes neither of them.
@@ -72,7 +92,7 @@ spec:
   id: "billpay-rtp"
   version: "1.0.0"
   specs:
-    card: "iso8583-v87-ascii:v3.0.0"
+    card: "iso8583-v87-ascii:v3.1.0"
     rail: "iso20022-rtp:v1.0.0"
   participant_id: "99000000101"
   lookups:
@@ -108,7 +128,7 @@ spec:
 | :--- | :--- |
 | `kind` | Always `translation`. A spec with no `kind` is a protocol spec. |
 | `id`, `version` | The name and version of the translation. The spec store keeps it under `id:v<version>`. |
-| `specs` | The protocol specs that the translation connects, each under a short name. A reference is a store reference, `name:tag` (for example `iso8583-v87-ascii:v3.0.0`) or a content hash, or a path to a file. |
+| `specs` | The protocol specs that the translation connects, each under a short name. A reference is a store reference, `name:tag` (for example `iso8583-v87-ascii:v3.1.0`) or a content hash, or a path to a file. |
 | `participant_id` | The participant identifier of the sender on an ISO 20022 rail. `generate: instr_id` uses it, and the gear passes it to the ISO 20022 codec in metadata. Optional. |
 | `lookups` | Records that the source message does not carry. Each lookup has a `key` (a source alias, with the name of its spec), the `fields` of a record, and the `source` of the records: a store reference or a path to a file. |
 | `tables` | Value tables. Each maps a value to another, with an optional `default`. |

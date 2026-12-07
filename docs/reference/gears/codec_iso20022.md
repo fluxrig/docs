@@ -64,6 +64,25 @@ ISO 20022 encode and decode against a protocol spec. XML becomes structured flux
 
 ---
 
+## Architecture
+
+```mermaid
+graph LR
+    subgraph codec_iso20022 ["codec_iso20022"]
+        direction LR
+        IN((in)) --> DIR{"direction<br/>(auto, encode, decode)"}
+        DIR -- "decode" --> DEC["XML to fields<br/>(protocol spec)"]
+        DIR -- "encode" --> ENC["Fields to XML<br/>(protocol spec)"]
+        DEC --> VAL["Validation<br/>(off, warn, enforce)"]
+        ENC --> VAL
+        VAL --> OUT((out))
+        VAL -- "on_error: reject" --> ERR((error))
+    end
+    Wire["Raw payload or<br/>decoded fields"] ==> IN
+    OUT ==> Next["Decoded fields or<br/>raw payload"]
+    ERR ==> Rej["Rejected message<br/>(error.reason)"]
+```
+
 ## How the codec represents a message
 
 On decode, the codec writes each field of the XML into `fluxMsg.Data`. On encode, it reads them back and writes the XML into `fluxMsg.RawPayload`. An encode does not remove the fields from `Data`: the message keeps both, and the next gear can read either.

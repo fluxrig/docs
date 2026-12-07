@@ -13,7 +13,7 @@ because a payment dialect is a contract and not only a layout.
 The ISO8583 SDL is a YAML-based format used to strictly define the dialect of ISO8583 protocols (e.g., Visa Base I, Mastercard IPM, Fiserv, Postilion).
 
 An ISO 8583 dialect is usually described as a byte layout and nothing more. The
-XML packager definitions the industry has used for decades do exactly that, and
+XML definitions the industry has used for decades do exactly that, and
 so does [moov-io/iso8583](https://github.com/moov-io/iso8583), which fluxrig uses
 directly: it is a dependency of this project, and its vocabulary *is* the SDL's
 wire layer rather than something restated beside it. A byte layout says where a
@@ -447,11 +447,11 @@ Rack by hand:
 
 ```bash
 $ fluxrig spec import examples/specs/iso8583-v87-ascii.yaml
-Imported iso8583-v87-ascii:v3.0.0@0f4aa6aad084 -> 0f4aa6aad084db49fb9e....
+Imported iso8583-v87-ascii:v3.1.0@e25306fd6284 -> e25306fd6284f88666a831856db34bcc39d643f848d6835d3c737727aff7ef80
 
 $ fluxrig spec list
 NAME               VERSION          IMPORTED              SIZE     HASH          TITLE
-iso8583-v87-ascii  v3.0.0 (latest)  2026-10-20 14:58 UTC  32.4 KB  0f4aa6aad084  ISO 8583:1987 (ASCII)
+iso8583-v87-ascii  v3.1.0 (latest)  2026-12-05 16:29 UTC  32.8 KB  e25306fd6284  ISO 8583:1987 (ASCII)
 ```
 
 **3. Watch, before enforcing.** Name the spec in the codec and set `warn`:
@@ -462,7 +462,7 @@ gears:
     type: codec_iso8583
     deploy: edge
     config:
-      spec_path: "iso8583-v87-ascii:v3.0.0"
+      spec_path: "iso8583-v87-ascii:v3.1.0"
       direction: decode
       validation: warn
 ```

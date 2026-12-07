@@ -220,6 +220,9 @@ fluxrig scenario pull github.com/jaab-tech/compliance-tests
 fluxrig scenario run visa-cert:v2.1.0 --target https://my-rack:8583
 ```
 
+### Audit trail
+`fluxrig record query`, `export`, `verify`, `write` and `keygen` read, verify and write the Mixer's audit trail through the API. See the [audit trail reference](audit_trail.md#commands).
+
 ### Telemetry queries
 
 | Command | Description |
