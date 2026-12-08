@@ -39,19 +39,22 @@ A seal does not prove who wrote a record. In the embedded mode, a client that re
 
 A seal goes to the key `<sink_prefix>/YYYY/MM/DD/records_<first_seq>.jsonl`, where the date is the time of its first entry. A remote sink (S3 or OTLP) may reach only the hosts in `record.sink_hosts`. The list is per environment, and the Mixer refuses to start when the sink's host is not in it.
 
-When the sink is S3 or NATS, `fluxrig record verify` also reads the newest seal in the sink. The check passes when the trail holds that seal with the same hash. It fails with 409 when the sink holds a seal that the trail does not, or a seal with another hash at the same index. That catches a trail cut below the copy.
+When the sink is S3 or NATS, `fluxrig record verify` also reads the newest seal in the sink. The check passes when the trail holds that seal with the same hash. It fails with 409 when the sink holds a seal that the trail does not, or a seal with another hash at the same index. That catches a trail cut below the copy. An empty trail beside a sink that holds seals also answers 409.
 
-### Known limitation: a new chain overwrites the copy
+An S3 or NATS sink writes each key once. The same seal written again by a second lease holder leaves the object as it is, and another seal under the same key is refused.
 
-The copy outside the Mixer does not survive the loss of the Mixer's trail today. A Mixer that loses its JetStream store starts a new chain at seal 1. Its seals go to the same keys as the seals of the old chain when their first entries fall on the same day, and they replace them. `fluxrig record verify` then passes against the new chain, because the newest seal in the sink is one of its own.
+### After a Mixer loses its trail
 
-While the trail is empty and the sink still holds seals, `fluxrig record verify` answers 404 (`the chain has no seals yet`), not 409.
+A Mixer that loses its JetStream store starts with an empty trail. Before its first seal, the sealer reads the newest seal of an S3 or NATS sink and makes the same check as `verify`. When the sink holds a seal that the trail does not, the sealer seals nothing:
 
-Until this is fixed:
+- It logs `not sealing, the sink does not match the trail`, and `flux.mixer.record.sink_mismatches` counts each held-back attempt.
+- New records wait in the raw stream, within `record.max_age`.
+- `fluxrig record verify` answers 409.
+- The seals of the old chain stay in the sink as they were.
 
-- After a Mixer loses its store, set a new `record.sink_prefix` before it starts again, so the new chain writes beside the old one and the old one stays intact.
-- Protect the copy at the store. Use a bucket with object versioning or object lock, so a replaced object stays recoverable.
-- Do not read a passed verification as proof that the copy is complete after a Mixer lost its store.
+To start a new chain, set a new `record.sink_prefix` and restart the Mixer. The new chain goes under the new prefix, and the old prefix keeps the old chain for an auditor to read. A sink that cannot be read when the Mixer starts also holds back sealing, until the sink answers.
+
+The check needs a sink that can be read back. An OTLP sink cannot, and a local copy sits on the same host as the trail.
 
 ## Keys
 
@@ -165,7 +168,7 @@ the operator's to configure, the table says so.
 | CCC.Logging.CN09 Ingestion failure alert | Partial | Sink and raw publish failures are counted. No alert is raised. A gap in the raw stream is stated as missing in the next seal. |
 | CCC.Logging.CN10 Entry boundaries | Met for sealing | A raw record that is not one JSON object is left out of the seal, its sequence is stated as missing, and `rejected_entries` counts it. The write endpoint takes only one JSON object. |
 | CCC.Core.CN04 Log all access and changes | Partial | Control-plane changes, reads of the trail and writes to it are recorded, and an action that cannot be recorded is refused. Reads of other data are not recorded. |
-| CCC.Core.CN09 Integrity of access logs | Partial | Seals are signed and chained, and verification compares the trail with the newest seal of an S3 or NATS sink. A new chain can replace the copy in the sink: see the [known limitation](#known-limitation-a-new-chain-overwrites-the-copy). |
+| CCC.Core.CN09 Integrity of access logs | Met for object stores | Seals are signed and chained. Verification and the sealer compare the trail with the newest seal of an S3 or NATS sink, and the sink never replaces a seal: see [after a Mixer loses its trail](#after-a-mixer-loses-its-trail). |
 | CCC.Core.CN11 Protect encryption keys | Operator | The signing key is a file the operator mounts. The Mixer does not check its permissions. |
 | CCC.Core.CN16 Alert on protective configuration changes | Not met | |
 
@@ -181,6 +184,7 @@ The Mixer exports these counters.
 | `flux.mixer.record.entries` | Records included in sealed batches. |
 | `flux.mixer.record.seal_failures` | Seal attempts that failed. |
 | `flux.mixer.record.sink_failures` | Seal copies that the sink refused. |
+| `flux.mixer.record.sink_mismatches` | Seal attempts held back because the sink holds a seal the trail does not. |
 | `flux.mixer.record.verify_attempts` | Verification requests. |
 | `flux.mixer.record.verify_failures` | Verifications that failed. |
 | `flux.mixer.record.query_attempts` | Query requests. |
@@ -191,4 +195,4 @@ The Mixer exports these counters.
 | `flux.mixer.record.raw_publish_failures` | Records of the Mixer itself that failed to publish. |
 | `flux.mixer.record.rejected_entries` | Raw records left out of a seal because they are not one JSON object. The seal states their sequences as missing. |
 
-The Mixer sends no alerts on the trail. Alert on `seal_failures`, `sink_failures` and `verify_failures` in your monitoring.
+The Mixer sends no alerts on the trail. Alert on `seal_failures`, `sink_failures`, `sink_mismatches` and `verify_failures` in your monitoring.
