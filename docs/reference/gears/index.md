@@ -33,5 +33,5 @@ These gears are currently in the **Architectural Proposal** or **Early Beta** ph
 *   **[LoRaWAN I/O gear [Roadmap]](io_lorawan.md)**: Integrated LNS-less sensor connectivity.
 *   **[Zigbee I/O gear [Roadmap]](io_zigbee.md)**: Industrial automation connectivity.
 *   **[Network sniffer [Roadmap]](network_sniffer.md)**: Passive network tap (AF_PACKET).
-*   **[Observability gears [Roadmap]](observability.md)**: Native connectors for external APM backends.
+*   **[Telemetry export gears [Roadmap]](observer.md#telemetry-export-gears-roadmap)**: `log_shipper` and `metrics_exporter`, to take the telemetry export out of the Mixer.
 

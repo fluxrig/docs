@@ -160,6 +160,25 @@ replies go.
   true value.
   The metric histogram uses the bucket boundaries of the telemetry pipeline.
 
+## Telemetry export gears `[Roadmap]`
+
+Today the Mixer itself ships the telemetry of the Racks. `[observability.storage]`
+keeps it locally, in an S3 or NATS store, or sends it to an OpenTelemetry
+collector over OTLP. See the
+[configuration reference](../configuration.md#observabilitystorage).
+
+Two gears are planned to take that export out of the Mixer:
+
+* `log_shipper`: reads the Racks' logs from `flux.telemetry.>`, batches them,
+  and ships them to a log search backend, with retries when the backend is
+  down.
+* `metrics_exporter`: reads the Racks' metrics and pushes them to a time
+  series backend over OTLP or a Prometheus push gateway.
+
+As gears, they would use the bus as a buffer, so a backend outage does not
+block the Mixer, and a new backend would be a new gear rather than a change to
+the Mixer.
+
 ## Related
 
 * [Conductor gear](conductor.md): switches requests and correlates their replies.
