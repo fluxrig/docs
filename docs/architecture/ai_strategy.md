@@ -8,7 +8,7 @@ slug: /architecture/ai-strategy
 <!-- Copyright (c) 2026 JAAB Tech SAS, Uruguay All Rights Reserved -->
 <!-- See https://jaab.tech -->
 
-**fluxrig** uses Artificial Intelligence to enhance engineering productivity and operational intelligence. It follows a strict policy of **Determinism** and **Sovereign Security**. We treat AI as an augment to human engineering, not as a replacement for deterministic business logic.
+**fluxrig** uses Artificial Intelligence to enhance engineering productivity and operational intelligence. It follows a strict policy of **Determinism** and **Sovereign Security**. AI helps engineers. It does not replace deterministic business logic.
 
 > [!IMPORTANT]
 > **Forged by AI for AI**: **fluxrig** holds a unique heritage. The platform was engineered through human oversight augmented by deep agentic workflows, ensuring the architecture is optimized for both human readability and machine-assisted orchestration.
@@ -19,7 +19,7 @@ The platform treats Artificial Intelligence and Machine Learning as an **Auxilia
 
 ### The dry vs. wet signal boundary
 
-In mission-critical environments (for example, Financial Core or Industrial Control), probabilistic models cannot make autonomous, blocking decisions. We enforce a strict boundary:
+In mission-critical environments (for example, Financial Core or Industrial Control), probabilistic models cannot make autonomous, blocking decisions. The boundary is strict:
 
 1.  **The Dry Signal (Deterministic)**: The core execution engine always operates on hard-wired, deterministic rules. Every transaction must be fully reproducible and explainable to regulators.
 2.  **The Wet Signal (Probabilistic)**: AI processes a "Signal Tap" of the transaction data. It provides behavior analysis, fraud scoring, and anomaly detection in a side-chain context.
@@ -70,7 +70,7 @@ graph LR
 
 ## Local anomaly and explainability (XAI)
 
-Detection is only half the battle. Operators must understand the rationale behind a flagged signal. We prioritize **Explainable AI (XAI)** over opaque models.
+Detection is only half the battle. Operators must understand the rationale behind a flagged signal. **Explainable AI (XAI)** comes before opaque models.
 
 *   **Edge Isolation Forests**: Detect outliers in high-volume traffic patterns before they impact the wider network.
 *   **Reasoning Vectors**: Every scoring event provides a mathematical reasoning vector (for example, `score: 0.9, rationale: 'unusual temporal cluster'`) for immediate auditability.

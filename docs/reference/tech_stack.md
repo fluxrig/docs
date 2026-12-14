@@ -13,28 +13,28 @@ The project licenses every dependency below permissively (Apache 2.0, MIT, BSD, 
 > **Stand on the Shoulders of Giants**: **fluxrig** builds upon the open source ecosystem. The projects below do the work this one builds on, and the communities that maintain them deserve the credit for it.
 
 ## Mixer & Rack (OSS)
-*   **Language**: [Go (golang) 1.26+](https://go.dev/)
-    - **Stability policy**: We adhere to the **level n version policy** (latest). We track the latest stable Go release.
-    - **Rationale**: To support modern integrations (e.g., bento, Wasm) and use ergonomics (iterators), we accept the trade-off of using the latest release.
+*   **Language**: [Go (golang) 1.27.5+](https://go.dev/)
+    - **Stability policy**: the project builds with the latest stable Go release.
+    - **Rationale**: current integrations (Bento, Wasm) and language features (iterators) need it. The cost is that an older toolchain cannot build the project.
     - **Deployment targets**: the **Rack** is pure Go and builds fully static with `CGO_ENABLED=0`. It ships as a native Linux executable or in a `scratch` container. The **Mixer** requires **CGO** (the embedded DuckDB store), so do not build it with `CGO_ENABLED=0`.
 
 ### Rack build variants
 
-The Rack ships in two variants. The build strips binaries (`-ldflags "-w -s"`). Sizes below reflect the current release:
+The Rack ships in two variants. The build strips binaries (`-ldflags "-w -s"`) and sets `CGO_ENABLED=0`. The sizes are for linux/amd64, built with Go 1.27.5:
 
 | Variant | Build | Size | Contents |
 | :--- | :--- | :--- | :--- |
-| **Full** | `make build` | **34 MB** | All built-in gears, including [`bento`](../reference/gears/bento.md) |
-| **Lean** | `make build-lite` (`-tags nobento`) | **20 MB** | Everything except the `bento` gear |
+| **Full** | `make build` | **41 MB** | All built-in gears, including [`bento`](../reference/gears/bento.md) |
+| **Lean** | `make build-lite` (`-tags nobento`) | **25 MB** | Everything except the `bento` gear |
 
-The `bento` gear accounts for **14 MB (~43%)** of the full Rack, because it links Bento's engine plus protobuf, cue, avro and gojq transitively. Deployments that do not use `type: bento` can drop all of it with the lean build.
+The `bento` gear accounts for **16 MB (~39%)** of the full Rack, because it links Bento's engine plus protobuf, cue, avro and gojq transitively. Deployments that do not use `type: bento` can drop all of it with the lean build.
 
-The tag also decides the licences in the binary. Bento reaches `hashicorp/golang-lru`, the only Mozilla Public License code in either binary. A lean build links 61 modules and every one of them is permissive.
+The tag also decides the licences in the binary. Bento reaches `hashicorp/golang-lru` and `hashicorp/go-uuid`, the only Mozilla Public License code in either binary. A lean build links 80 modules, each under the Apache, MIT or BSD license.
 
 > [!IMPORTANT]
 > On a lean Rack, a scenario declaring `type: bento` fails at activation with `unknown gear type: bento`. This is deliberate and loud, rather than a silent no-op. Use `make build-all-variants` to produce both, and check which variant a binary is by the gear types it registers.
 
-The **Mixer** is **105 MB** and **91 MB** with `-tags nobento`. The statically linked DuckDB engine accounts for most of it. It does link the gear factory, so the tag applies to it as well.
+The **Mixer** is **139 MB**, and **124 MB** with `-tags nobento`, built the same way but with cgo. The statically linked DuckDB engine accounts for most of it. It does link the gear factory, so the tag applies to it as well.
 
 *   **Orchestration**: [Temporal.io](https://temporal.io/) (Go SDK) - **[Roadmap]**, for durable long-running business workflows. Scenario orchestration today is NATS subject-push from the Mixer, with no Temporal dependency.
 *   **Wasm sandbox**: **[Roadmap]** Secure, polyglot execution of custom business logic in Rust, Go, or TypeScript. (The Wasm *filter* gear itself is already available, see the gear runtime below.)
@@ -67,23 +67,17 @@ The **Mixer** is **105 MB** and **91 MB** with `-tags nobento`. The statically l
 
 ## Integration & ecosystem
 *   **Universal I/O engine**: [Bento](https://github.com/warpstreamlabs/bento) (mit)
-    - **Fork**: We explicitly use the **WarpStream Labs** fork (mit) to ensure permissive licensing, avoiding the Bento/Redpanda (BSL) restrictions.
+    - **Fork**: the project uses the **WarpStream Labs** fork (MIT) for its permissive license.
     - **Role**: Provides the [bloblang](https://warpstreamlabs.github.io/bento/docs/guides/bloblang/about) mapping language and connectors. The shipped binary registers the pure and local I/O sets (file, csv, socket, websocket, HTTP, subprocess). The ecosystem's institutional connectors (Kafka, S3, AMQP) need a custom build.
     - **Integration**: The project wraps it as a **native Gear** (`pkg/gears/native/bento`).
 
 ## Data & analytics
-*   **Operational db**:
-    *   **Standard tier**: [DuckDB](https://duckdb.org/) (embedded). high-performance OLAP + oltp for local state.
-    *   **Enterprise**: [Distributed sql](https://en.wikipedia.org/wiki/Distributed_SQL) (external). supports ha, replication, and concurrency for Mixer state.
-
-*   **Analytics dw**: [DuckDB](https://duckdb.org/) (mit) + [parquet](https://parquet.apache.org/) (apache 2.0) - high-performance OLAP on local storage.
-*   **Visualization**:
-    *   **Oss**: [Grafana](https://grafana.com/) - industry standard for observability dashboards.
-    *   **Enterprise**: **Signoz** (open source apm) - evaluation candidate (full-stack apm & tracing ui).
-
-*   **Secure store**:
-    *   **OSS**: AES-256-GCM (software encryption).
-    *   **Enterprise**: [HashiCorp Vault](https://developer.hashicorp.com/vault) or [AWS KMS](https://aws.amazon.com/kms/).
+*   **Registry**: JetStream key-value buckets on the bus hold Rack records, scenarios and the write lease. See [Identity & registry](registry.md).
+*   **Telemetry store**: [DuckDB](https://duckdb.org/) (MIT), embedded in the Mixer. It holds the telemetry that arrived since the last flush and the topology of the active scenario.
+*   **Telemetry archive**: [Parquet](https://parquet.apache.org/) (Apache 2.0) files, on the Mixer disk, in an S3-compatible bucket, or in a NATS object store. See [`[Observability.storage]`](configuration.md#observabilitystorage).
+*   **Message store encryption**: the embedded NATS server encrypts its JetStream store with ChaCha20-Poly1305 (the default) or AES-GCM. See [security](../architecture/security.md).
+*   **Visualization** `[Roadmap]`: dashboards. Today, export the telemetry to an OpenTelemetry collector and use the dashboards of its backend, for example [Grafana](https://grafana.com/).
+*   **Key management** `[Roadmap]`: [HashiCorp Vault](https://developer.hashicorp.com/vault) or [AWS KMS](https://aws.amazon.com/kms/) for the keys that the platform reads from files today.
 
 ## Scenario visualization & management UI
 *   **Topology model & viewer**: [LikeC4](https://likec4.dev/) (mit) - architecture-as-code model with interactive drill-down diagrams. The CLI generates a model from any scenario (`fluxrig scenario viz`). Viewing uses the likec4 toolchain at development time, never in the shipped binaries.
@@ -99,24 +93,22 @@ The **Mixer** is **105 MB** and **91 MB** with `-tags nobento`. The statically l
 
 ## Observability, tracing & ID generation
 
-**fluxrig** uses a simplified observability strategy based on **OpenTelemetry** and the **DuckLake** pattern:
+**fluxrig** records telemetry with **OpenTelemetry**. The Mixer keeps it in Parquet files or sends it to a collector:
 
-| Tier | Backend(s) | Scale | Phase |
-| :--- | :--- | :--- | :--- |
-| **Embedded** | DuckDB + Parquet (S3/Local) | < 100M events/day | **Stable** (current release) |
-| **Standard** | Arc + OpenSearch | Team deployments | **[Roadmap]** |
-| **Enterprise** | ClickHouse + SigNoz | Petabyte scale | **[Roadmap]** |
-
+| Where | Backend | Status |
+| :--- | :--- | :--- |
+| Mixer disk | DuckDB, flushed to Parquet | **Stable** |
+| Shared store | Parquet in an S3-compatible bucket or a NATS object store | **Stable** |
+| Collector | OTLP/HTTP to an OpenTelemetry collector | **Stable** |
+| Log search | [OpenSearch](https://opensearch.org/) | **[Roadmap]** |
+| Large-fleet analytics | [ClickHouse](https://clickhouse.com/) | **[Roadmap]** |
 
 | Category | Tool/Library | Type | Purpose |
 | :--- | :--- | :--- | :--- |
-| **Telemetry SDK** | **[OpenTelemetry Go](https://opentelemetry.io/)** (Apache 2.0) | Library | Metrics, Logs, & Distributed Tracing. |
-| **Query Engine** | **[DuckDB](https://duckdb.org/)** (MIT) | OLAP | Stateless SQL engine for Metrics & Traces (Embedded). |
-| **Query Lang** | **[PRQL](https://prql-lang.org/)** (Apache 2.0) | Language | Time-series optimized query language (compiles to SQL). |
-| **Logs** | **[OpenSearch](https://opensearch.org/)** (Apache 2.0) | Search | Evaluation Candidate for Log Search. |
-| **Analytics** | **[ClickHouse](https://clickhouse.com/)** (Apache 2.0) | Database | Evaluation Candidate for Petabyte-scale OLAP (Enterprise). |
-| **ID Generation** | **[Google/uuid](https://github.com/google/uuid)** (BSD) | Library | Distributed 128-bit UUID v7 (RFC 9562) |
-| **OTLP Export** | **[OTLP](https://opentelemetry.io/docs/specs/otlp/)** | Standard | **[Roadmap]** Vendor-neutral export to any OTel-compatible backend. Not built today. |
+| **Telemetry SDK** | **[OpenTelemetry Go](https://opentelemetry.io/)** (Apache 2.0) | Library | Metrics, logs and distributed tracing. |
+| **Query engine** | **[DuckDB](https://duckdb.org/)** (MIT) | OLAP | Answers the telemetry queries of the API from the Parquet files. |
+| **OTLP export** | **[OTLP](https://opentelemetry.io/docs/specs/otlp/)** | Standard | Export to any OpenTelemetry-compatible backend, over HTTP with JSON bodies. OTLP over gRPC is not built. |
+| **ID generation** | **[google/uuid](https://github.com/google/uuid)** (BSD) | Library | 128-bit UUID v7 (RFC 9562) identifiers. |
 
 > **Ref**: See [Observability Architecture](../architecture/observability.md) for detailed tier documentation.
 

@@ -12,7 +12,7 @@ slug: /architecture/security
 
 ## Network isolation (inbound zero)
 
-To protect infrastructure from external threats, we implement a strict **"Inbound Zero"** policy for the management plane.
+The management plane follows an **"Inbound Zero"** policy: nothing outside connects in to a Rack to manage it.
 
 ### Invisible infrastructure
 By moving all orchestration and management logic to an outbound-only tunnel, **fluxrig** removes standard vectors (SSH, HTTP, SNMP) as public entry points. This sharply reduces the network attack surface. External scans effectively cannot see the Rack.
@@ -21,7 +21,7 @@ By moving all orchestration and management logic to an outbound-only tunnel, **f
 *   **Data Plane Isolation**: The Rack opens only listening ports explicitly defined by its I/O Gears (for example, a specific TCP socket for protocol ingestion). The Rack isolates these ports strictly from its internal administration and telemetry bus.
 
 ### The identity registry
-The **Identity Registry** is the foundation of the Unified Control Plane. It maintains the definitive mapping of all Racks, Gears, and Wires in the cluster. Every message therefore carries a cryptographic link to a verified entity.
+The registry holds the record of each Rack, its secret hash and its status, in JetStream key-value buckets on the bus. Every Mixer reads the same buckets. See [Identity & registry](../reference/registry.md).
 
 ### Rack identity
 A Rack proves who it is with its enrollment, not with its connection:
@@ -124,9 +124,9 @@ A Rack identity does not depend on a live connection to the Mixer: **fluxrig** u
 
 ## Security roadmap: institutional hardening
 
-To maintain full technical honesty and audit readiness, we distinguish between standard primitives available in the current release and institutional features scheduled for future releases.
+This section separates what the release does from what is planned.
 
-### Deterministic masking (planned future)
+### Deterministic masking [Planned]
 Unlike heuristic-based masking solutions, **fluxrig** intends to implement **Deterministic Masking** based on the absolute structure of the data:
 
 1.  **SDL Precision**: Fields are tagged as `sensitive` in the Spec Definition Language (SDL).
@@ -135,15 +135,15 @@ Unlike heuristic-based masking solutions, **fluxrig** intends to implement **Det
 
 > Note: full **tokenization** (a durable, vault-backed value-to-token map, distinct from transient masking) is a separate gear on the roadmap. It is not the same as the parking in the Coat Check (which restores the same value).
 
-### HSM and cloud KMS integration (planned future)
+### HSM and cloud KMS integration [Planned]
 While the current release uses secure file-based keys, the roadmap includes native integration with:
 
 - **Cloud KMS**: AWS KMS and Google Cloud KMS for cluster authority root-of-trust.
 - **Hardware Security Modules (HSM)**: Support for PKCS#11 and HashiCorp Vault transit engines.
 
-### Secure execution sandboxing (planned future)
-*   **Wasm Logic Gears**: Execution in a sandboxed runtime with no access to host syscalls or networks unless bridged via authorized I/O Gears.
-*   **Resource Budgeting**: Enforcement of CPU and memory limits per-Gear.
+### Execution sandboxing
+*   **Wasm gears** (available): a module runs in [wazero](https://wazero.io/), with no access to host syscalls or to the network. It reads and writes only the messages that the gear hands it. `memory_limit_pages` caps its memory (256 pages of 64 KiB by default).
+*   **CPU budgets for each gear** [Planned]: a limit on the processor time of one gear.
 
 ---
 
@@ -156,10 +156,10 @@ While the current release uses secure file-based keys, the roadmap includes nati
 | **Sovereign ID** | **Available** | Signed State Envelopes (`rack.flux`). |
 | **Field Masking** | **Planned**   | Deterministic PII scrubbers (future). |
 | **Cloud KMS** | **Planned**   | AWS/Google KMS integration for Authority keys. |
-| **Wasm Execution** | **Available** | Sandboxed execution runtime (wazero), shipped in v0.6.x. |
-| **Audit Log persistence** | **Available** | Local CBOR WAL + DuckDB Registry. The storage of what happened; an operational surface over it (console, RBAC) is commercial. |
+| **Wasm Execution** | **Available** | Sandboxed execution runtime (wazero), with a memory cap for each module. |
+| **Audit trail** | **Available** | Signed, hash-chained seals of configuration changes and test evidence, optionally copied to an S3, NATS or OTLP sink. See the [audit trail reference](../reference/audit_trail.md). An operational surface over it (console, RBAC) is commercial. |
 | **Binary Signing** | **Planned** | Supply chain trust via Sigstore/Cosign. Not built: no release or CI step signs today. |
 | **SBOM Generation** | **Planned** | Automated CycloneDX generation per release. |
 
 > [!IMPORTANT]
-> **Institutional Compliance**: While **fluxrig** provides the primitives for PCI-DSS and SOC 2 compliance, organizations are responsible for their internal audits. We recommend signing your compiled binaries before production deployment to maintain supply chain integrity.
+> **Institutional Compliance**: **fluxrig** provides primitives that PCI DSS and SOC 2 controls can use. Each organization stays responsible for its own audits. Sign your compiled binaries before a production deployment, to keep the supply chain verifiable.

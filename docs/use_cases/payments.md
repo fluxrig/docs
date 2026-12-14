@@ -5,7 +5,7 @@ title: Payment use cases
 
 # Payment use cases
 
-**fluxrig** carries ISO 8583 traffic. It parses a message against a spec. It routes it. It correlates the reply. It can enforce what the spec says a message must carry. ISO 20022 is on the roadmap.
+**fluxrig** carries ISO 8583 traffic. It parses a message against a spec. It routes it. It correlates the reply. It can enforce what the spec says a message must carry. It also bridges ISO 8583 and ISO 20022: an ISO 8583 financial request becomes a `pacs.008` credit transfer, and the `pacs.002` status becomes an ISO 8583 response. See [Bridge ISO 8583 and ISO 20022](../tutorials/iso8583_iso20022_bridge.md).
 
 It is one rail, not the only one. A rail needs a codec only when its bytes need one. A rail that speaks JSON or XML over HTTP needs no gear at all. Serving it and calling it are configuration. The [acquisition gateway below](#example-iso-8583-acquisition-gateway) uses this.
 

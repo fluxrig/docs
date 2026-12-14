@@ -104,8 +104,8 @@ The port surface follows a general fluxrig principle: outputs scale with destina
 
 ## Deployment constraints
 
-- The Conductor and the uplink I/O gears it drives MUST be co-deployed on the same Rack. This keeps the routing hop local. Just as important, co-deployment lets availability sensing bind each destination to its local link-state (`conn.up`/`conn.down`). The Conductor treats a destination that crosses the Rack boundary as remote. Today that local hop runs over the standard NATS transport. An in-process fast lane (GoChannel) shortens it from milliseconds to microseconds. That lane is on the roadmap as an optimization, not a requirement. Cross-region traffic is explicit: an `out_<name>` wired to a Conductor on another Rack transits the Snake.
-- Correlation state is local to each Conductor by default. Sharing it across instances is opt-in via the `shared` ticket store (see [Ticket store strategy](#ticket-store-strategy)), not an always-on assumption.
+- The Conductor and the uplink I/O gears it drives MUST be co-deployed on the same Rack. This keeps the routing hop local. Just as important, co-deployment lets availability sensing bind each destination to its local link-state (`conn.up`/`conn.down`). The Conductor treats a destination that crosses the Rack boundary as remote. Inside one Rack, the hop runs on the in-memory [hot lane](../scenario.md#lanes) by default, with no bus. Cross-region traffic is explicit: an `out_<name>` wired to a Conductor on another Rack transits the Snake.
+- Correlation state is local to each Conductor by default. Sharing it across instances needs the `shared` ticket store, which is **[Roadmap]** (see [Ticket store strategy](#ticket-store-strategy)).
 
 ## Route matching
 

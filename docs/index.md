@@ -35,7 +35,7 @@ last scenario in local state, and reconnects to the Mixer by itself after an out
 
 ### Design philosophy: the professional audio logic
 
-We borrow our architectural nomenclature from professional audio engineering to describe complex data flows with both precision and scale:
+fluxrig borrows its names from professional audio engineering to describe complex data flows with both precision and scale:
 
 *   **The Gear**: A Gear is a modular unit of logic (an ISO 8583 codec, a Bloblang mapping, a Wasm module of your own).
 *   **The Rack**: A Rack is an edge node that hosts and executes multiple Gears (like a stage rack).

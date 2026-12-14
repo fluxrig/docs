@@ -5,30 +5,33 @@ title: 5-Minute Quickstart
 
 # 5-minute quickstart
 
-This guide shows a functional local deployment of **fluxrig** in under 5 minutes. Start the control plane. Enroll an edge node. Process telemetry data without writing custom code or configuring complex registries.
+This guide runs **fluxrig** on one workstation in about five minutes. You start the control plane, enroll an edge node and watch messages flow. You write no code.
 
 > [!TIP]
-> **Zero config first-run**: By default, fluxrig automatically generates necessary cryptographic keys and embedded database files in your working directory. You do not need a pre-existing complex database or secret manager setup to start!
+> **One setting to start**: fluxrig generates its keys and its embedded database files in the `data/` directory of your working directory. The only value you supply is the bearer token of the management API.
 
 ## Prerequisites
 
 *   **Linux or macOS**
-*   **Go 1.26+** (if compiling from source)
+*   **Go 1.27.5 or later**
 *   **Make**
+*   **A C compiler** (the Mixer links DuckDB)
+*   **[swag](https://github.com/swaggo/swag)**, which regenerates the OpenAPI spec of the Mixer during the build: `go install github.com/swaggo/swag/cmd/swag@v1.16.6`
+*   **OpenSSL**, to generate the API token
 
 ---
 
 ## 1. Get the binaries
 
-Currently, building from source is the only available option. Clone the repository. Run `make build`:
+Build from source. No published binaries or container images exist yet. Clone the repository. Run `make build-bin`:
 
 ```bash
 git clone https://github.com/jaab-tech/fluxrig.git
 cd fluxrig
-make build
+make build-bin
 ```
 
-This will produce the two core binaries in the `./bin` directory:
+`make build-bin` writes the binaries to the `./bin` directory. This quickstart uses two of them:
 
 *   `fluxrig-mixer`: The centralized Control Plane (Registry, Telemetry, NATS Bus).
 *   `fluxrig`: The unified CLI and Edge Node (The Rack).
@@ -39,10 +42,14 @@ This will produce the two core binaries in the `./bin` directory:
 
 The Mixer acts as the brain of your rig. It manages edge node enrollment. It maintains the system topology. It ingests telemetry.
 
-For this quickstart, we will use the built-in `getting_started.yaml` scenario and the `--auto-adopt` flag. The `--auto-adopt` flag bypasses the manual approval step for new edge nodes. This helps local development.
+The Mixer does not start without a bearer token for its management API. For a local run, any random value works. Generate one and export it. The Rack does not need the token: it connects to the Mixer over NATS. The CLI sends the same token from `FLUXRIG_API_TOKEN`, so export that variable in each terminal where you run CLI commands.
+
+This quickstart uses the `getting_started.yaml` scenario and the `--auto-adopt` flag. The `--auto-adopt` flag approves new edge nodes without a manual step. Use it only for local development.
 
 ```bash
 # In your first terminal window:
+export FLUXRIG_API_AUTH_TOKEN=$(openssl rand -hex 16)
+echo "$FLUXRIG_API_AUTH_TOKEN"   # keep it for the third terminal
 ./bin/fluxrig-mixer --auto-adopt examples/scenarios/getting_started.yaml
 ```
 
@@ -117,7 +124,7 @@ wires:
 *   **`type: bento`**: This defines declarative data-processing Gears without compiled Go code.
 *   **`generator` gear**: The `generator` gear uses `input.generate` to produce synthetic JSON payloads every 2 seconds. The setup auto-wires its output through the `out` port.
 *   **`sink` gear**: The `sink` gear receives messages through the `in` port. It prints them to the console via `output.stdout`.
-*   **`wires`**: The `generator.out → sink.in` wire routes messages through the fluxrig bus (NATS JetStream). This gives telemetry visibility. The setup automatically tracks gear-level metrics like `flux.gear.messages_in` and `flux.gear.messages_out`.
+*   **`wires`**: The `generator.out → sink.in` wire connects two gears on the same Rack, so the message stays in memory. A wire between Racks crosses the bus (NATS JetStream). See [Lanes](../reference/scenario.md#lanes). The Rack counts the messages of each gear in the metrics `flux.gear.messages_in` and `flux.gear.messages_out`.
 *   **`mapping`**: The `mapping` uses Bloblang (Bento's mapping language) to inject mock metrics. It injects a simulated CPU percentage (`cpu_pct`) and memory usage (`mem_mb`) with a timestamp. The setup does not set the message's own identity here. fluxrig assigns every message a time-ordered UUID v7 `flux_id`. The bridge reads one from message *metadata* rather than from the payload. Writing a `flux_id` into the body creates an ordinary field with a confusing name.
 
 You should now see periodic logs in the Rack terminal reflecting the received data:
@@ -129,7 +136,7 @@ You should now see periodic logs in the Rack terminal reflecting the received da
 
 ## 4. Verify node identity
 
-Every Rack receives a **Sovereign Passport** upon enrollment. This binary file (`rack.flux`) contains the node's cryptographically signed identity and configuration. You can inspect this passport using the built-in security tools:
+Every Rack receives a **passport** when it enrolls. This file (`data/rack.flux`) holds the signed identity of the node. Inspect it with the CLI:
 
 ```bash
 # Decode and verify the signed identity
@@ -140,35 +147,40 @@ Every Rack receives a **Sovereign Passport** upon enrollment. This binary file (
 *   **MachineID**: The unique hardware identifier assigned to this node.
 *   **Status**: The current lifecycle state (e.g., `active`).
 *   **Revision**: How many times the Mixer re-issued this identity.
-*   **Signature Status**: The CLI automatically verifies that the identity has not been tampered with since issuance.
+*   **Signature verification**: The CLI verifies the signature on the passport. A changed file fails the verification.
 
 ---
 
 ## 5. Observe the flow
 
-The `getting_started` scenario automatically generates synthetic telemetry data (CPU/Memory metrics) on the Rack. It streams it securely to the Mixer.
+The Rack sends its telemetry to the Mixer. Query it with the `fluxrig` CLI.
 
-You can query this data directly with the `fluxrig` CLI.
-
-Open a third terminal. Query the real-time metrics:
+Open a third terminal. Export the token that the first terminal printed. Query the metrics:
 
 ```bash
-# View the latest heartbeats sent by the Rack
-./bin/fluxrig metrics --name flux.rack.heartbeats_sent
+export FLUXRIG_API_TOKEN=<the token from the first terminal>
 
-# View all metrics for your node (replace with your auto-generated node name if different)
-./bin/fluxrig metrics --entity node-xxxxx
+# The Racks that the Mixer registered
+./bin/fluxrig racks
+
+# Messages that the generator gear sent
+./bin/fluxrig metrics --name flux.gear.messages_out
+
+# Every metric of the sink gear
+./bin/fluxrig metrics --entity sink
 ```
 
+A metric row names the gear that produced it in the `ENTITY` column.
+
 > [!NOTE]
-> The Mixer exposes a REST API on port `8090` by default. The CLI queries `http://localhost:8090/api/v1/telemetry/metrics` behind the scenes.
+> The Mixer serves its REST API on port `8090` by default. `fluxrig metrics` calls `GET /api/v1/telemetry/metrics` on that API.
 
 ---
 
 ## 6. Next steps
 
-Congratulations. You established a secure, bidirectional edge-to-cloud topology.
+You ran a control plane and an enrolled edge node, and a message flow between two gears.
 
-*   **Explore Scenarios**: Learn how to write your own data flows in the [Scenario Configuration](../reference/configuration.md) guide.
-*   **Production Deployment**: Read about the [Security & PKI](../architecture/security.md) model to securely manage your cryptographic keys and disable `--auto-adopt`.
-*   **ISO8583 Routing**: See the [Payments Tutorial](./iso8583_robot_suite.md) to route financial transactions.
+*   **Write a scenario**: see the [scenario reference](../reference/scenario.md).
+*   **Prepare for production**: read the [security model](../architecture/security.md). It explains the keys, the approval of new Racks without `--auto-adopt`, and TLS.
+*   **Route payments**: build the [ISO 8583 to ISO 20022 bridge](./iso8583_iso20022_bridge.md), or see [all tutorials](./index.md).

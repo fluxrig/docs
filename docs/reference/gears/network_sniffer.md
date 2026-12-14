@@ -31,7 +31,6 @@ type: "io_network_sniffer"
 | **Type** | `io_network_sniffer` |
 | **Category** | I/O gears |
 | **Status** | Planned |
-| **Source Code** | [pkg/gears/native/network_sniffer](https://github.com/jaab-tech/fluxrig/tree/main/pkg/gears/native/network_sniffer) |
 | **Pairs With** | Codec Gears (e.g., `codec_iso8583`), `correlator` |
 | **Port IN** | N/A (Disconnected) |
 | **Port IN Cardinality** | Absent |

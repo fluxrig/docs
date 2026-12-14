@@ -29,9 +29,21 @@ A **Scenario** is a declarative YAML file. It defines the operational topology f
 ### Hot-reloading & rollbacks
 
 > [!IMPORTANT]
-> **Implementation note**: Currently, applying a scenario update triggers a **full Gear Restart cycle**. The system stops all active gears and re-initializes them with the new configuration. This introduces a sub-second processing gap and closes established I/O connections (e.g., TCP sessions). 
+> **A scenario update restarts every gear on the Rack.** The Rack does these steps in this order:
+>
+> 1. It delivers what is queued between gears on the hot lane. It waits up to `rack.stop_quiesce_timeout` (5 seconds by default) for this.
+> 2. It closes the subscriptions of the wires and stops each gear. It does not drain the gears, so `rack.drain_timeout` does not apply. An I/O gear closes its connections (TCP sessions included). A request that waits for its reply when the gear stops gets no reply.
+> 3. It starts the gears of the new scenario and subscribes their wires again.
+>
+> Each wire on the bus reads through a durable consumer of its own, named for the Rack, the source subject and the input. The consumer stays on the server when the wire stops. The new scenario can keep a wire: the same source port and the same input. That wire binds the same consumer again and starts at the first message that the old wire did not complete. A message that reaches the bus while the gears restart thus arrives at the new gear, if the stream still holds it (`snake.stream_max_age`). One message can arrive two times. The same occurs when the Rack process restarts.
+>
+> A wire whose consumer does not exist yet starts at the time of the activation. The Mixer sends that time with every push of the scenario. Another Rack can apply the activation first and send at once: what it sends before this Rack subscribes also arrives. This is also true for a Rack that receives the scenario when it connects, after the activation.
+>
+> The Mixer deletes the consumer of a wire that the active scenario no longer reads, every `mixer.wire_consumer_prune_interval`. It does not delete a consumer that a Rack still reads. The server deletes a consumer that no Rack reads for `snake.wire_consumer_inactive_threshold` on the Rack, by default the `snake.stream_max_age` of the stream.
+>
+> A gear acknowledges a message from the bus when its `Process` returns, or later when the gear defers the acknowledgement. The [Bento gear](gears/bento.md#acknowledgement) defers it until its output writes the message. A message that the old gear did not acknowledge arrives again at the new gear.
 
-**Future Roadmap**: Achieving true **Zero-Downtime Reload** is a primary engineering objective for the **future milestone**. Unaffected gears continue processing while the system swaps in new configurations.
+**Reload with no downtime** `[Roadmap]`: gears that the update does not change keep running while the Rack swaps in the new configuration.
 
 If you import a broken scenario with invalid wires or missing specs, the Mixer performs **pre-flight validation**. It rejects the transition. The cluster thus remains on the last known good state.
 

@@ -9,16 +9,17 @@ This section details the configuration files used by the **fluxrig** platform.
 
 ## Configuration precedence & environment variables
 
-To support modern containerized deployments (Docker/Kubernetes), **fluxrig** merges configuration from multiple sources, evaluated in the following order of precedence (highest to lowest):
+Each binary merges its configuration from three sources. A source higher in this list wins over a source below it:
 
-1.  **CLI Flags** (`--level debug`)
-2.  **Environment Variables** (`FLUXRIG_LEVEL=debug`)
-3.  **Config File** (`fluxrig.toml`)
-4.  **Static Defaults**
+1.  **Environment variables**, for example `FLUXRIG_LOGGING_LEVEL=debug`.
+2.  **The configuration file**, which `-c` names, for example `fluxrig.toml`.
+3.  **The defaults** in the tables below.
 
-The environment variable mapping replaces dots (`.`) with underscores (`_`) and uppercases the key. For example, `base.name` becomes `FLUXRIG_BASE_NAME`.
+The command line sets no configuration key. Its flags select the file (`-c`) and, on the Mixer, the scenario to load at start (`-s`) and the adoption mode (`--auto-adopt`).
 
-Top-level overrides for troubleshooting:
+An environment variable name is `FLUXRIG_` and the key in upper case, with each dot replaced by an underscore. For example, `base.name` becomes `FLUXRIG_BASE_NAME` and `api.auth_token` becomes `FLUXRIG_API_AUTH_TOKEN`.
+
+Three shorter names are for troubleshooting:
 
 * `FLUXRIG_TRACE=true`: Forces all logging to TRACE level (high volume).
 * `FLUXRIG_DEBUG=true`: Forces all logging to DEBUG level.
@@ -28,8 +29,8 @@ Top-level overrides for troubleshooting:
 
 Both binaries validate their configuration when they load it, and refuse to start on either of these:
 
-* **A duration that does not parse.** Every setting whose value is a duration (its name ends in `_timeout`, `_interval`, `_wait`, `_delay`, `_age`, `_duration`, `_ttl` or `_renew`) is parsed at load time. A typo such as `operation_timeout = "5 seconds"` fails the start and names the field. Before this check, a bad duration could reach a consumer that ignored the parse error and treated zero as real, which fires the timer immediately.
-* **A key that maps to no setting.** A misspelled section or field, such as `[observabilitty]`, fails the start and names the key. Before this check, the key was ignored and the process ran with a default the operator meant to override.
+* **A duration that does not parse.** Every setting whose value is a duration (its name ends in `_timeout`, `_interval`, `_wait`, `_delay`, `_age`, `_duration`, `_ttl` or `_renew`) is parsed at load time. A typo such as `operation_timeout = "5 seconds"` fails the start and names the field. A bad duration that got past the loader could reach a consumer that reads it as zero, and a zero timer fires immediately.
+* **A key that maps to no setting.** A misspelled section or field, such as `[observabilitty]`, fails the start and names the key. An ignored key would leave the process on a default that the operator meant to override.
 
 Some keys are read by the loader itself rather than by a struct field, and are accepted: the Rack's `rack.bus.*` and legacy `bus.*` aliases, `store.state_file` and `store.scenario_file`, and the Mixer's `mixer.mixer_name`.
 
@@ -53,10 +54,11 @@ The Mixer also refuses to start on these values:
 * `observability.storage.type` that is not `local`, `s3`, `nats` or `otlp`. The types `s3`, `nats` and `otlp` also need `registry.lease_enabled`, the settings that their type requires, and a positive `observability.storage.batch_interval` and `observability.storage.commit_timeout`.
 
 ## Secret management
-**fluxrig** does not store secrets in plaintext TOML. For sensitive values (e.g., database passwords, API keys):
+The configuration file is plain text. Keep secrets out of it where you can:
 
-1. Use Environment Variables at runtime (`FLUXRIG_STORE_DATABASE_PASSWORD`).
-2. Use the **[State Envelope (Passport)](security_reference.md#identity-envelopes-rackflux)**: secrets are carried in the signed envelope rather than in plaintext TOML. The envelope is cryptographically **signed** (Ed25519); at-rest **encryption** is not yet implemented (see the security reference).
+1. **Environment variables** for the secret values: `FLUXRIG_API_AUTH_TOKEN` for `api.auth_token`, and `FLUXRIG_ENROLLMENT_BOOTSTRAP_SECRET` or `FLUXRIG_RACK_BOOTSTRAP_SECRET` for the bootstrap secret of the Mixer or the Rack.
+2. **Files** for keys and credentials. The settings that end in `_file` (for example `snake.credentials_file`, `snake.store_key_file` and `observability.storage.s3.secret_key_file`) name a file, so the secret stays out of the configuration. Give those files mode `0600`.
+3. **The [State Envelope (Passport)](security_reference.md#identity-envelopes-rackflux)** for what a Rack receives at enrollment, such as its own secret. The envelope is **signed** (Ed25519). It is not encrypted at rest (see the security reference).
 
 ---
 
@@ -85,9 +87,9 @@ Shared logging content.
 
 | Field | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `throttling.enabled` | `bool` | `true` | Toggle log throttling protection. |
-| `throttling.rate` | `float`| `500.0` | Max lines per second per gear. |
-| `throttling.burst` | `int` | `50` | Temporary log burst capacity. |
+| `throttling.enabled` | `bool` | `true` | Not read. The limit applies whenever `rate` and `burst` are both above 0. |
+| `throttling.rate` | `float`| `500.0` | Most log lines a second that the Rack ships from its WAL to the Mixer. `0` turns the limit off. |
+| `throttling.burst` | `int` | `50` | Lines the Rack can ship at once above `rate`. `0` turns the limit off. |
 
 #### `[Base]` (Common)
 Foundational identity and path settings.
@@ -116,6 +118,9 @@ Rack-specific settings.
 | `drain_timeout` | `string` | `"35s"` | How long in-flight messages are given to finish on shutdown before gears are stopped. |
 | `lane_queue_size` | `int` | `1024` | Messages each [hot lane](scenario.md#lanes) wire holds in memory between the gear that emits and the gear that consumes. |
 | `lane_send_timeout` | `string` | `"5s"` | How long a gear that emits waits for room in a full hot lane queue before it gets an error. |
+| `stop_quiesce_timeout` | `string` | `"5s"` | How long a scenario reload or a shutdown waits for the hot lane to empty before it stops the gears. What is still queued after this wait is lost. |
+| `handler_stop_wait` | `string` | `"5s"` | How long removing a wire waits for a gear that is still handling a message on it. After this wait the Rack continues without it. |
+| `control_queue_size` | `int` | `100` | Commands each gear holds before it reads them. A command that finds the queue full is dropped and logged. |
 | `outbox_max_messages` | `int` | `10000` | Bus-bound emissions parked in memory while the bus is down, forwarded when it returns. When full the oldest is dropped and counted; the gear is never blocked. |
 | `outbox_drain_retries` | `int` | `3` | More attempts the drain makes on a parked emission the bus refuses before it moves on. The emission stays parked for the next drain. Only an emission the bus can never accept is dropped. |
 | `outbox_order` | `string` | `"subject"` | Drain order. `subject` never forwards an emission ahead of an older one on the same subject. `none` forwards whatever the bus takes, in the order the bus takes it. |
@@ -146,6 +151,7 @@ Configuration for the underlying transport bus.
 | `ack_wait` | `string` | `"10s"` | How long a guaranteed-lane or durable consumer waits for an acknowledgement before it delivers the message again. Must be longer than `operation_timeout`, which bounds the processing of one message. |
 | `failover_after` | `int` | `2` | JetStream publishes in a row that find no stream, or JetStream requests in a row that a server answers with no JetStream, before the Rack connects to another server of `url`. `0` turns it off. |
 | `consumer_replicas` | `int` | `0` | Replica count of the consumer of each guaranteed-lane wire and scenario push. `0` takes the replica count of the stream, read again each time the consumer is created. `1` keeps one replica. |
+| `wire_consumer_inactive_threshold` | `string` | `"0s"` | How long the consumer of a wire on the bus stays on the server with no Rack reading it. The Rack sets it when it creates the consumer. `0s` takes the maximum age of the stream (`stream_max_age` of the Mixer). See [reload](scenario.md). |
 | `consumer_missed_heartbeats` | `int` | `2` | Consumer heartbeats in a row that a subscription can miss before the Rack replaces its consumer. A heartbeat is due every `operation_timeout`. The new consumer resumes at the first message that the Rack did not settle, so a message can arrive two times. At least 1. |
 | `stream_name` | `string` | `"flux-msg"` | Primary JetStream stream name. |
 | `connect_timeout` | `string` | `"10s"` | Initial connection timeout. |
@@ -236,12 +242,13 @@ General Mixer settings.
 | `scenario_wait_timeout` | `string` | `"15s"` | Time to wait for Racks to converge when activating a scenario. |
 | `forward_timeout` | `string` | `"5s"` | With `registry.lease_enabled`, how long a Mixer that does not hold the lease waits for the holder to answer a control write that it forwards. It also bounds the read of the lease for `/health`. Set it to cover a round trip between the sites plus the write of the holder. |
 | `follow_interval` | `string` | `"5s"` | With `registry.lease_enabled`, how often a Mixer that does not hold the lease reads the active-scenario pointer. When the pointer changed, the Mixer loads the new scenario. |
+| `wire_consumer_prune_interval` | `string` | `"1m"` | How often the Mixer deletes the consumers of Rack wires that the active scenario no longer reads. With `registry.lease_enabled`, only the Mixer that holds the lease does it. A consumer that a Rack still reads stays. `0s` turns it off: such a consumer then stays until its `snake.wire_consumer_inactive_threshold`. |
 | `queue_group` | `string` | `"fluxrig-mixers"` | With `registry.lease_enabled`, the durable queue group that the Mixers use for the Hello and heartbeat subjects, so one Mixer handles each message. The consumers have the name of the group and the subject, and stay when a Mixer stops. Empty makes every Mixer handle every message. Without the lease it has no effect. |
 
-#### Registry-First Identity Model
+#### Registry-first identity model
 
 > [!NOTE]
-> **Changed**: the static `machine_id` configuration field is gone from both Rack and Mixer configurations, and is no longer read. **fluxrig** now enforces a **Registry-First Enrollment Model**. 
+> Neither configuration has a `machine_id` field. Identities come from the registry:
 > 
 > *   **Racks**: Dynamically receive a 128-bit `uuid.UUID` Identity during the Enrollment Handshake, which is cryptographically signed and stored in the local `rack.flux` passport.
 > *   **Mixers**: Automatically generate a persistent cluster identity (UUID v7) on their first boot, which is recorded in the registry bucket (see `[Registry]`).
@@ -289,14 +296,15 @@ Mixer REST API settings.
 
 | Field | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `port` | `int` | `8090` | **Server Port** for the HTTP/gRPC API listener. |
+| `port` | `int` | `8090` | Port of the HTTP API. |
 | `read_header_timeout` | `string` | `"3s"` | Deadline for reading request headers, which bounds a slow-header client. |
 | `control_confirm_timeout` | `string` | `"2s"` | How long a simulator control command (`/api/v1/control/sim/{action}`) waits for a gear to acknowledge it before the request answers that nobody is listening. |
 | `approval_push_timeout` | `string` | `"10s"` | How long the push of the active scenario to a Rack that an operator approves may take. The push continues if the client that asked for the approval disconnects. |
 | `tls_cert_file` | `string` | `""` | Server certificate. The API serves HTTPS when this and `tls_key_file` are both set. |
 | `tls_key_file` | `string` | `""` | Server private key. |
-| `auth_token` | `string` | `""` | Bearer token required as `Authorization: Bearer <token>` on every route but `/api/v1/health`. The Mixer refuses to start with this unset unless `auth_disabled_dangerously` is set. |
+| `auth_token` | `string` | `""` | Bearer token required as `Authorization: Bearer <token>` on every route but `/api/v1/health`. A browser session started with it (see `session_ttl`) is accepted in its place. The Mixer refuses to start with this unset unless `auth_disabled_dangerously` is set. |
 | `auth_disabled_dangerously` | `bool` | `false` | Starts the Mixer with no API authentication. The explicit, named opt-out for a deployment with no `auth_token` configured; logs a warning on every start. |
+| `session_ttl` | `string` | `"8h"` | How long a browser session lasts. `POST /api/v1/session` with the token starts one: a cookie that is HttpOnly and SameSite=Strict, so a browser can use the API without keeping the token. A write made with the cookie must also send the header `X-Fluxrig-Console: 1`. A session lives on the Mixer that started it. |
 
 #### `[Wasm]` (Mixer)
 Where signed Wasm gears and the keys that verify them are kept.
@@ -334,11 +342,11 @@ NATS (JetStream) settings: the embedded server, or with `external` the NATS clus
 | `cluster_name` | `string` | `"flux"` | JetStream domain the embedded server reports, and what a client uses to reach a domain-scoped server. |
 | `store_dir` | `string` | `"./data/snake"` | Where the embedded server keeps its JetStream store. Empty keeps the default, a `snake` directory under `store.dir`. |
 | `stream_name` | `string` | `"flux-msg"` | Name of the primary JetStream stream. |
-| `stream_subjects` | `[]string` | `["flux.msg.>", "flux.gear.>", "fluxrig.>"]` | Wildcard subjects to capture. |
+| `stream_subjects` | `[]string` | `["flux.msg.>", "flux.agent.>", "flux.rack.>", "flux.ctrl.>"]` | Wildcard subjects that the message stream captures. When `domain` is not `flux`, the default also holds the same four subjects under the `domain` prefix. |
 | `business_stream_max_age` | `string` | n/a | **[Roadmap]** Not read today. The age limit of the message stream is `stream_max_age`, below. |
 | `telemetry_stream_max_age` | `string` | n/a | **[Roadmap]** Not read today. |
 | `durable` | `bool` | n/a | **[Roadmap]** Not read today. The bus stores its data on disk. |
-| `dlq_enabled` | `bool` | `true` | Route a message no consumer could process to the dead letter stream instead of dropping it. Off keeps the old behavior: log and discard. |
+| `dlq_enabled` | `bool` | `true` | Route a message no consumer could process to the dead letter stream instead of dropping it. Off logs the message and discards it. |
 | `dlq_subject` | `string` | `"flux.dlq"` | Subject prefix the dead letter stream captures. A failed message is republished as `<prefix>.<origin-subject>`. |
 | `dlq_max_age` | `string` | `"720h"` | How long a dead letter is kept. Empty keeps the stream default (`24h`). |
 | `events_max_age` | `string` | `"1h"` | Mixer only. How long the `flux-events` stream keeps a durable event. A reader that was down longer has lost what it missed. |
@@ -358,8 +366,7 @@ NATS (JetStream) settings: the embedded server, or with `external` the NATS clus
 
 A message no consumer can process is not lost. The Mixer provisions a
 `flux-dlq` stream beside the message and telemetry streams, and the bus
-republishes the unprocessable message there. It is the answer to the three
-paths that used to drop a message with only a log line:
+republishes the unprocessable message there in three cases:
 
 - The payload does not decode.
 - The payload decodes but fails validation.
@@ -529,88 +536,74 @@ Retention settings for local Parquet files. `check_interval` and `max_age_days` 
 #### `[Store]` (embedded)
 
 - `dir`: Root directory for data storage (e.g., `./data`).
-- `wal_max_size_mb`: Max size for Write-Ahead Log.
+- `wal_max_size_mb`: Largest size of the Rack's log WAL, in MB (500 by default). Past it, the Rack drops the oldest lines, shipped or not. `0` turns the cap off.
 - `database_file`: Filename for DuckDB file.
 
 The **flux_id** (serialized as `flux_id` in JSON and database schemas) is the unique 128-bit identifier used to trace a specific business signal across its entire lifecycle, from edge ingestion to cloud archival.
 
 #### Embedded storage schema
 
-Data is organized into **telemetry** (system signals) and **messages** (business data):
+The Mixer keeps the telemetry of the Racks in three DuckDB tables. At each flush it writes the rows of each table to a Parquet file (zstd) and empties the table. The files go under `store.dir`, in one directory for each hour (UTC):
 
 ```
-./data/
-├── telemetry/               # OTel signals (system observability)
-│   ├── traces/
-│   │   └── 2025/12/21/14/traces_001.parquet
-│   ├── logs/
-│   │   └── 2025/12/21/14/logs_001.parquet
-│   └── metrics/
-│       └── 2025/12/21/14/metrics_001.parquet
-└── messages/                # Business data (fluxMsg)
-    ├── generic/             # Default schema (raw_msg only)
-    │   └── 2025/12/21/14/fluxmsg_001.parquet
-    └── fluxSpec/            # Spec-driven schemas
-        └── visa-v1/         # Spec-specific subfolder
-            └── 2025/12/21/14/visa_001.parquet
+<store.dir>/
+└── telemetry/
+    ├── logs/2026/12/13/14/logs_<unix-nanoseconds>.parquet
+    ├── spans/2026/12/13/14/spans_<unix-nanoseconds>.parquet
+    └── metrics/2026/12/13/14/metrics_<unix-nanoseconds>.parquet
 ```
 
-**Parquet Schema (Traces)**:
+The Parquet columns are the columns of the table:
+
+**Logs** (`telemetry_logs`):
 
 | Column | Type | Description |
 |--------|------|-------------|
-| `ts` | `TIMESTAMP` | Event timestamp |
-| `trace_id` | `VARCHAR` | W3C TraceContext ID |
-| `span_id` | `VARCHAR` | Span ID |
-| `parent_span_id` | `VARCHAR` | Parent Span ID |
-| `flux_id` | `UUID` | UUID v7 business ID |
-| `entity_id` | `UUID` | Unified EntityID (128-bit UUID v7) |
-| `entity_name` | `TEXT` | Human-readable Hostname (e.g., `rack-sfo-01`) |
-| `span_name` | `VARCHAR` | Operation name |
-| `duration_ms` | `FLOAT` | Duration in milliseconds |
-| `status` | `ENUM` | `ok`, `error` |
-| `attributes` | `JSON` | Additional attributes |
+| `timestamp` | `TIMESTAMP` | When the record was written. |
+| `entity_id` | `UUID` | The Rack or Mixer that wrote it. |
+| `entity_type` | `TEXT` | The kind of entity, for example `RACK`. |
+| `entity_name` | `TEXT` | The name of the Rack or Mixer. |
+| `trace_id` | `TEXT` | The trace of the work, when there is one. |
+| `span_id` | `TEXT` | The span of the work, when there is one. |
+| `severity` | `TEXT` | The log level name: `DEBUG`, `INFO`, `WARN` or `ERROR`. A trace record has `DEBUG-4`. |
+| `source_file` | `TEXT` | The source file that logged the record. |
+| `source_line` | `INTEGER` | The line in that file. |
+| `source_func` | `TEXT` | The function in that file. |
+| `body` | `TEXT` | The log message. |
+| `attributes` | `TEXT` | The structured fields, as JSON. |
 
-**Parquet Schema (Logs)**:
-
-| Column | Type | Description |
-|--------|------|-------------|
-| `ts` | `TIMESTAMP` | Log timestamp |
-| `entity_id` | `UUID` | Unified EntityID |
-| `entity_name` | `TEXT` | Human-readable Hostname |
-| `flux_id` | `UUID` | Business flow ID |
-| `level` | `ENUM` | `debug`, `info`, `warn`, `error` |
-| `message` | `VARCHAR` | Log message |
-| `attributes` | `JSON` | Structured fields |
-
-**Parquet Schema (Metrics)**:
+**Spans** (`telemetry_spans`):
 
 | Column | Type | Description |
 |--------|------|-------------|
-| `ts` | `TIMESTAMP` | Metric timestamp |
-| `name` | `VARCHAR` | Metric name (e.g., `gear_latency_ms`) |
-| `entity_id` | `UUID` | Unified EntityID |
-| `entity_name` | `TEXT` | Human-readable Hostname |
-| `type` | `ENUM` | `counter`, `gauge`, `histogram` |
-| `value` | `DOUBLE` | Metric value |
-| `labels` | `JSON` | Dimension labels |
+| `start_time` | `TIMESTAMP` | When the span started. |
+| `end_time` | `TIMESTAMP` | When the span ended. |
+| `entity_id` | `UUID` | The Rack or Mixer that recorded it. |
+| `entity_name` | `TEXT` | The name of the Rack or Mixer. |
+| `trace_id` | `TEXT` | W3C trace ID. |
+| `span_id` | `TEXT` | Span ID. |
+| `parent_span_id` | `TEXT` | Parent span ID. Empty for a root span. |
+| `name` | `TEXT` | Operation name. |
+| `kind` | `TEXT` | OpenTelemetry span kind. |
+| `status_code` | `TEXT` | OpenTelemetry status code. |
+| `status_message` | `TEXT` | Status description, when there is an error. |
+| `attributes` | `TEXT` | Span attributes, as JSON. |
 
-**Parquet Schema (fluxMsg / Data)**:
+**Metrics** (`telemetry_metrics`):
 
 | Column | Type | Description |
 |--------|------|-------------|
-| `ts` | `TIMESTAMP` | Message timestamp |
-| `trace_id` | `VARCHAR` | Associated trace |
-| `flux_id` | `UUID` | Primary business ID |
-| `entity_id` | `UUID` | Node EntityID |
-| `entity_name` | `TEXT` | Hostname |
-| `src_gear_id` | `VARCHAR` | Source Gear |
-| `dst_gear_id` | `VARCHAR` | Destination Gear |
-| `msg_type` | `VARCHAR` | Message type identifier |
-| `direction` | `ENUM` | `inbound`, `outbound`, `internal` |
-| `status` | `ENUM` | `ok`, `error` |
-| `raw_msg` | `BLOB` | Full CBOR payload |
-| `promoted` | `JSON` | Promoted fields (spec-driven) |
+| `timestamp` | `TIMESTAMP` | When the value was recorded. |
+| `entity_id` | `UUID` | The Rack or Mixer that recorded it. |
+| `entity_name` | `TEXT` | The name of the Rack or Mixer. |
+| `name` | `TEXT` | Metric name, for example `flux.gear.messages_in`. |
+| `description` | `TEXT` | Metric description. |
+| `type` | `TEXT` | The kind of instrument, for example a counter or a histogram. |
+| `value` | `DOUBLE` | The value. |
+| `unit` | `TEXT` | The unit, when the instrument declares one. |
+| `attributes` | `TEXT` | Dimensions, as JSON. |
+
+The Mixer does not archive business messages. An archive of `fluxMsg` traffic to Parquet is **[Roadmap]**.
 
 #### Embedded example
 

@@ -497,7 +497,7 @@ SELECT * FROM 'telemetry/metrics/2026/08/25/**/*.parquet' WHERE name LIKE 'bento
 
 Which means the visualisation options are the ones already available. Point a notebook at the directory. Connect Metabase or Superset through a DuckDB driver. Load it into whatever warehouse the institution runs, since Parquet is what warehouses ingest. Nothing here is a fluxrig-shaped format needing a fluxrig-shaped viewer.
 
-**What is not there today:** fluxrig does not push to an external OTLP collector. Pointing a Rack at an existing Grafana or Tempo is therefore not a matter of configuration. The telemetry reaches you through DuckDB and Parquet, and the bridge to a collector is [Roadmap].
+**An existing collector:** the Mixer can send the telemetry of the Racks to an OpenTelemetry collector instead, with `observability.storage.type = "otlp"` (see [OTLP export](../reference/configuration.md#otlp-export)). This needs `registry.lease_enabled`. With it, the Mixers keep no telemetry: the Parquet files above are not written, and the telemetry queries of the API answer 501.
 
 ### The alerts worth having
 

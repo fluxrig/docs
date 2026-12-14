@@ -30,7 +30,7 @@ The telemetry tap lives embedded in the single Rack binary. No separate sidecar/
 | **Operational Surface** | Multi-process / Sidecar | Single Binary (reduced attack surface) |
 
 > [!NOTE]
-> Comparative resource figures will appear once a reproducible benchmark is available. Earlier hard numbers were illustrative and are removed.
+> This page gives no resource figures, because no reproducible benchmark measures them yet.
 
 ---
 
@@ -54,8 +54,9 @@ To bridge the gap between business operations and technical troubleshooting, eve
 ## Telemetry during an outage
 
 The Rack writes logs to a local write-ahead log. It ships them to the Mixer
-when the bus is reachable. The Rack exports metrics and traces over the bus. It
-does not keep them while the bus is away.
+when the bus is reachable. The log is capped at `store.wal_max_size_mb` (500 by
+default): past the cap, the Rack drops the oldest lines. The Rack exports
+metrics and traces over the bus. It does not keep them while the bus is away.
 
 ```mermaid
 graph LR
@@ -65,18 +66,20 @@ graph LR
         WAL[("Local WAL: logs only")]
     end
 
-    subgraph Bus ["Telemetry Bus (on the Mixer)"]
+    subgraph Mixer ["The Mixer"]
         direction TB
-        NATS{{"NATS Telemetry Aggregation"}}
-        Store[("Analytics sink")]
-        NATS -->|OTel Export| Store
+        NATS{{"Telemetry stream"}}
+        Store[("DuckDB tables")]
+        NATS --> Store
     end
 
-    subgraph Sink ["Analytics Tier"]
+    subgraph Sink ["Where telemetry rests"]
         direction LR
-        CH[("ClickHouse / DuckDB")]
+        Files[("Parquet: Mixer disk, S3 or NATS object store")]
+        OTLP[("OpenTelemetry collector")]
     end
-    Store -.->|Query Path| CH
+    Store -->|"flush"| Files
+    NATS -.->|"type = otlp"| OTLP
 
     Gears -.->|"Metrics and traces"| NATS
     Gears -.->|"Logs"| WAL
@@ -93,22 +96,20 @@ graph LR
 The **Transactional Hot-Path** (Business Logic) always takes absolute precedence over the **Telemetry Path** (Observability).
 
 ### Traffic prioritization
-The Rack implements a multi-lane architecture to ensure telemetry never congests critical data processing.
+Messages and telemetry travel apart, so telemetry does not slow a message down:
 
-| Lane | Content | Priority | Mechanism | Under Extreme Congestion |
-| :--- | :--- | :--- | :--- | :--- |
-| **Mission-Critical Lane** | Business Logic (`fluxMsg`) | **P0** | NATS JetStream | **Guaranteed**. |
-| **Audit Lane** | Transaction Logs | **P1** | Local WAL | **Delayed, Never Lost**. |
-| **Metric Lane** | Metrics & Debug Spans | **P2** | Buffer Management | **Dropped** if capacity exceeded. |
+| Traffic | Path | While the bus is away |
+| :--- | :--- | :--- |
+| Messages between gears on one Rack | The `hot` lane, through the memory of the Rack | Not affected. They do not use the bus. |
+| Messages to another Rack, or on a `guaranteed` wire | The bus, stored by JetStream before the emitting gear is told it was accepted | Parked in the outbox of the Rack, in memory, up to `rack.outbox_max_messages` (10000 by default). Past that, the oldest is dropped and counted. A parked message does not survive a restart of the Rack. |
+| Logs | The local WAL, then the bus | Kept in the WAL up to `store.wal_max_size_mb`. Past that, the oldest lines are dropped. |
+| Metrics and spans | Batches over the bus | Not kept. |
 
-### The pressure chain (fail-to-local)
+See [lanes](../reference/scenario.md#lanes) and the [`[Rack]` settings](../reference/configuration.md#rack) for the outbox.
 
-To protect the system during backend saturation or network isolation:
+### Rate limits
 
-1.  **Backend Saturation**: If the central analytics sink becomes unreachable, the management layer signals backpressure.
-2.  **Network Congestion**: The secure tunnel detects pressure and restricts ingestion.
-3.  **Local Diversion**: The Rack automatically diverts telemetry from the network path to the **Local CBOR WAL**.
-4.  **Resumption**: Once the pressure clears, the Rack trickles the archived WAL data back to the central sink using a rate-limited background worker.
+The Rack ships its logs at most `logging.throttling.rate` lines a second (500 by default), with bursts of `logging.throttling.burst`. After an outage it sends the backlog of the WAL at that rate, so the backlog does not compete with messages for the link.
 
 ---
 

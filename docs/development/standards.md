@@ -9,7 +9,7 @@ This document defines the technical standards and **Technical Invariants** for t
 
 ## Go idioms and style
 
-We follow standard Go conventions (Effective Go) and enforce them strictly with `golangci-lint`.
+The code follows standard Go conventions ([Effective Go](https://go.dev/doc/effective_go)). `golangci-lint` enforces them.
 
 ### Formatting and imports
 *   **Auto-format**: All code must represent the output of `gofmt`.
@@ -32,7 +32,7 @@ Error handling is an architectural component of system reliability, not an after
 *   **Goroutine hygiene**: Never start a goroutine without a clear termination plan. Use `sync.WaitGroup` or `golang.org/x/sync/errgroup` to manage lifecycles.
 
 ## Design for testability
-We prioritize **Interface-Driven Development** so you can replace a collaborator with a test double.
+Code depends on **interfaces**, so a test can replace a collaborator with a test double.
 
 - **Dependency Injection**: Never hardcode global singletons (e.g., a DB connection) inside a package. Pass interfaces via constructors (`New...` functions).
 - **Mocks & Fakes**: Packages must provide internal "Fakes" for their primary interfaces to support unit testing in downstream modules without external dependencies.
@@ -42,12 +42,12 @@ Logging is an architectural component for signal auditing, not a debugging outpu
 
 *   **Slog**: All logging must use the standard `log/slog` package. Never use `fmt.Printf` or `log.Print` for operational events.
 *   **Structured Context**: Attribute the `flux_id`, `gear_id`, and `trace_id` as structured fields.
-*   **Institutional Tracing**: We maintain a dedicated `logger.LevelTrace` for high-resolution diagnostic mapping of signal paths.
+*   **Trace level**: `logger.LevelTrace` is a level below debug. Use it for detailed logs of the signal path.
 
 ---
 
 ## Signal integrity (Deterministic CBOR)
-To ensure the long-term integrity of the **fluxMsg** data plane, we enforce **[Deterministic CBOR (RFC 8949)](https://www.rfc-editor.org/rfc/rfc8949.html)**.
+To keep **fluxMsg** encoding stable, the data plane uses **[Deterministic CBOR (RFC 8949)](https://www.rfc-editor.org/rfc/rfc8949.html)**.
 
 *   **Map Sorting**: Sort all map keys lexicographically by their encoded bytes.
 *   **Binary Identicalité**: The same logical structure must result in an identical byte-for-byte signature. This is mandatory for the **Passport (`rack.flux`)** to remain cryptographically stable.
@@ -60,7 +60,7 @@ To ensure the long-term integrity of the **fluxMsg** data plane, we enforce **[D
 Documentation is an engineering artifact.
 
 ### Godoc standards
-We follow the standard Godoc conventions. If you export a symbol, it **must** have a comment.
+The code follows the standard Godoc conventions. Every exported symbol **must** have a comment.
 
 - Comments must be full sentences starting with the symbol name.
 - Describe the *intent* and any critical constraints (e.g., "Thread-safe", "Blocking").
@@ -77,7 +77,7 @@ Use **Mermaid.js** for all architectural and message flow diagrams.
 
 When you build binaries manually or via CI, the project strictly enforces the following **Build Invariants** to ensure cross-platform compatibility:
 
-*   **The Rack / CLI (`fluxrig`)**: Pure Static Go. You must compile it with **`CGO_ENABLED=0`** to ensure compatibility with **Distroless Scratch** images and various Linux distributions.
+*   **The Rack / CLI (`fluxrig`)**: Pure Static Go. You must compile it with **`CGO_ENABLED=0`** to ensure compatibility with **Distroless Scratch** images and various Linux distributions. `make lint` fails if the Rack imports DuckDB.
 *   **The Mixer (`fluxrig-mixer`)**: Embedded Performance. You must compile it with **`CGO_ENABLED=1`** to link the **DuckDB** C++ engine for embedded OLAP analytics.
 
 ---

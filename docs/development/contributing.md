@@ -5,7 +5,7 @@ title: Governance & contributing
 
 # Project governance & contribution
 
-Welcome to the **fluxrig** institutional engineering hub. This section defines the governance model, contribution workflows, and licensing boundaries for the project. Our goal is to maintain an open-core ecosystem where architectural integrity, operational safety, and **Technical Autonomy** are never compromised.
+This section defines the governance model, the contribution workflow and the licensing boundaries of **fluxrig**. fluxrig is open core: the core is open source, and some gears are commercial.
 
 To start contributing, follow the standard build and test cycle:
 
@@ -14,7 +14,7 @@ To start contributing, follow the standard build and test cycle:
 git clone https://github.com/jaab-tech/fluxrig.git
 cd fluxrig
 
-# Build Toolchain (Binaries + Catalog)
+# Build toolchain (binaries + catalog)
 make build
 
 # Add to PATH (Optional but Recommended)
@@ -58,7 +58,7 @@ The command-line tool `iso8583-tool` is a wire-level instrument for the project'
 ---
 
 ## The developer journey
-Navigating an orchestration platform requires a clear roadmap. We maintain an institutional four-stage process from induction to production.
+A contribution goes through four stages, from the first read of the code to production.
 
 ```mermaid
 graph LR
@@ -82,7 +82,7 @@ Start by aligning your local workstation with the **[Environment & layout](envir
 Follow the **[Developing specialized gears](../tutorials/writing_gears.md)** tutorial. Ensure all new code adheres to the **[Engineering standards](standards.md)**. Focus on context propagation, error wrapping, and structured logging.
 
 ### Phase: verification
-We maintain a "Hard Engineering" posture. Every contribution is a reflection of the system's overall reliability and is not complete until it passes every verification layer:
+A contribution is not complete until it passes every verification layer:
 
 *   **Unit & Integration**: `make test` (Minimum 60% coverage).
 *   **Protocol Integrity**: `make test-robot` (Real-world signal validation via Robot Framework).
@@ -96,17 +96,17 @@ We maintain a "Hard Engineering" posture. Every contribution is a reflection of 
 To protect the open-source integrity and maintain clear licensing boundaries, **fluxrig** requires a **[DCO 1.1](https://developercertificate.org/)** sign-off on every commit. This is a legally binding statement that you have the right to submit the code.
 
 ### AI code hygiene (Human accountability protocol)
-We embrace AI-assisted engineering but maintain absolute human accountability. We treat AI-generated code as a third-party dependency:
+AI-assisted engineering is accepted. A person stays accountable for every change. Treat AI-generated code as a third-party dependency:
 
 1.  **Deterministic Validation**: Every AI-assisted contribution must pass functional validation via the full institutional test suite.
 2.  **Architectural Curation**: The human author must ensure AI-generated blocks adhere to the project's **[Engineering standards](standards.md)** and naming conventions (**Mixer**, **Rack**, **Gear**).
 3.  **Institutional Accountability**: The human engineer signing the **DCO sign-off** takes full responsibility for the code's performance, security, and long-term maintainability. 
 
 > [!IMPORTANT]
-> We view AI as an augmentation tool, but the **Human Architect** remains the final arbiter of what the system does.
+> AI helps. A person decides what the system does.
 
 ### Dependency hygiene
-We maintain strict compliance to ensure no "License Contamination":
+Every dependency must have a compatible license:
 
 *   **Permissive Linkage**: Use only libraries with Apache 2.0, MIT, or BSD-style licenses.
 *   **AGPL Boundaries**: Access external services (e.g., Grafana) solely via network protocols. **Never** link against AGPL code.

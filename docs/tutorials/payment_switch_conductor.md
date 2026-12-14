@@ -48,7 +48,7 @@ This tutorial composes the full stack across two regions, so it assumes the sing
 
 *   A running Mixer, deployed in the main region (east in this tutorial) and reachable from both regions (see the [quickstart](quickstart.md)).
 *   Two Racks enrolled and adopted: `rack-east`, `rack-west` (one per region, connected outbound to the Mixer).
-*   An ISO 8583 spec file for your message format (see the [ISO 8583 SDL reference](../reference/specs/iso8583_sdl.md)). This tutorial uses `specs/switch_v87.yaml` for both decode and encode. To read what a spec says before wiring it, render its [protocol reference](../reference/specs/protocol_reference.md).
+*   An ISO 8583 spec file for your message format (see the [ISO 8583 SDL reference](../reference/specs/iso8583_sdl.md)). This tutorial uses `examples/specs/iso8583-v87-ascii.yaml` for both decode and encode. To read what a spec says before wiring it, render its [protocol reference](../reference/specs/protocol_reference.md).
 *   Scheme connectivity from each region: one endpoint per scheme (host, port, TLS material). Placeholders are used below.
 
 *   The full Rack binary (`make build`), not the lean `-tags nobento` variant. This scenario authors its DE 39 declines with a [`bento`](../reference/gears/bento.md) gear on the `error` path, so a lean Rack rejects it at activation with `unknown gear type: bento`. See [Rack build variants](../reference/tech_stack.md#rack-build-variants).
@@ -57,7 +57,7 @@ No external brokers, sidecars, or databases are required: transport, correlation
 
 ## The scenario
 
-The complete scenario is also a runnable file: [`examples/scenarios/payment_switch_two_regions.yaml`](https://github.com/jaab-tech/fluxrig/blob/main/examples/scenarios/payment_switch_two_regions.yaml). The two interactive diagrams above are generated from it with `fluxrig scenario viz`, so they cannot drift from the wiring shown here.
+The complete scenario is also a file: [`examples/scenarios/payment_switch_two_regions.yaml`](https://github.com/jaab-tech/fluxrig/blob/main/examples/scenarios/payment_switch_two_regions.yaml). The two interactive diagrams above are generated from it with `fluxrig scenario viz`, so they cannot drift from the wiring shown here. To run it, replace the scheme hosts and the TLS files with your own: they are placeholders.
 
 From the Rack's point of view the two regions are nearly symmetric: same stack shape, same wiring pattern. Besides names and endpoints, the one structural difference is that east runs a second scheme A uplink (a local round-robin pool). The regions themselves are not symmetric. The main region (east) also hosts the Mixer, but the Mixer is infrastructure, not part of the scenario. No gear below refers to it, and the same scenario would apply unchanged if the Mixer moved.
 
@@ -93,7 +93,7 @@ gears:
     type: "codec_iso8583"
     deploy: "rack-east"
     config:
-      spec_path: "specs/switch_v87.yaml"
+      spec_path: "examples/specs/iso8583-v87-ascii.yaml"
       direction: "decode"
       on_error: "reject"
 
@@ -141,7 +141,7 @@ gears:
   - name: "encode-scheme-a-east"
     type: "codec_iso8583"
     deploy: "rack-east"
-    config: { spec_path: "specs/switch_v87.yaml", direction: "encode", on_error: "reject" }
+    config: { spec_path: "examples/specs/iso8583-v87-ascii.yaml", direction: "encode", on_error: "reject" }
 
   - name: "uplink-scheme-a-east"
     type: "io_iso8583"
@@ -164,7 +164,7 @@ gears:
   - name: "encode-scheme-a2-east"
     type: "codec_iso8583"
     deploy: "rack-east"
-    config: { spec_path: "specs/switch_v87.yaml", direction: "encode", on_error: "reject" }
+    config: { spec_path: "examples/specs/iso8583-v87-ascii.yaml", direction: "encode", on_error: "reject" }
 
   - name: "uplink-scheme-a2-east"
     type: "io_iso8583"
@@ -185,7 +185,7 @@ gears:
   - name: "encode-scheme-b-east"
     type: "codec_iso8583"
     deploy: "rack-east"
-    config: { spec_path: "specs/switch_v87.yaml", direction: "encode", on_error: "reject" }
+    config: { spec_path: "examples/specs/iso8583-v87-ascii.yaml", direction: "encode", on_error: "reject" }
 
   - name: "uplink-scheme-b-east"
     type: "io_iso8583"
@@ -211,17 +211,17 @@ gears:
   - name: "decode-scheme-a-east"
     type: "codec_iso8583"
     deploy: "rack-east"
-    config: { spec_path: "specs/switch_v87.yaml", direction: "decode", on_error: "reject" }
+    config: { spec_path: "examples/specs/iso8583-v87-ascii.yaml", direction: "decode", on_error: "reject" }
 
   - name: "decode-scheme-b-east"
     type: "codec_iso8583"
     deploy: "rack-east"
-    config: { spec_path: "specs/switch_v87.yaml", direction: "decode", on_error: "reject" }
+    config: { spec_path: "examples/specs/iso8583-v87-ascii.yaml", direction: "decode", on_error: "reject" }
 
   - name: "encode-replies-east"
     type: "codec_iso8583"
     deploy: "rack-east"
-    config: { spec_path: "specs/switch_v87.yaml", direction: "encode", on_error: "reject" }
+    config: { spec_path: "examples/specs/iso8583-v87-ascii.yaml", direction: "encode", on_error: "reject" }
 
   # Exception path: the Conductor emits the ORIGINAL structured message on its
   # `error` port (never an authored message), with the reason in metadata
@@ -274,7 +274,7 @@ gears:
     type: "codec_iso8583"
     deploy: "rack-west"
     config:
-      spec_path: "specs/switch_v87.yaml"
+      spec_path: "examples/specs/iso8583-v87-ascii.yaml"
       direction: "decode"
       on_error: "reject"
 
@@ -306,7 +306,7 @@ gears:
   - name: "encode-scheme-a-west"
     type: "codec_iso8583"
     deploy: "rack-west"
-    config: { spec_path: "specs/switch_v87.yaml", direction: "encode", on_error: "reject" }
+    config: { spec_path: "examples/specs/iso8583-v87-ascii.yaml", direction: "encode", on_error: "reject" }
 
   - name: "uplink-scheme-a-west"
     type: "io_iso8583"
@@ -327,7 +327,7 @@ gears:
   - name: "encode-scheme-b-west"
     type: "codec_iso8583"
     deploy: "rack-west"
-    config: { spec_path: "specs/switch_v87.yaml", direction: "encode", on_error: "reject" }
+    config: { spec_path: "examples/specs/iso8583-v87-ascii.yaml", direction: "encode", on_error: "reject" }
 
   - name: "uplink-scheme-b-west"
     type: "io_iso8583"
@@ -349,17 +349,17 @@ gears:
   - name: "decode-scheme-a-west"
     type: "codec_iso8583"
     deploy: "rack-west"
-    config: { spec_path: "specs/switch_v87.yaml", direction: "decode", on_error: "reject" }
+    config: { spec_path: "examples/specs/iso8583-v87-ascii.yaml", direction: "decode", on_error: "reject" }
 
   - name: "decode-scheme-b-west"
     type: "codec_iso8583"
     deploy: "rack-west"
-    config: { spec_path: "specs/switch_v87.yaml", direction: "decode", on_error: "reject" }
+    config: { spec_path: "examples/specs/iso8583-v87-ascii.yaml", direction: "decode", on_error: "reject" }
 
   - name: "encode-replies-west"
     type: "codec_iso8583"
     deploy: "rack-west"
-    config: { spec_path: "specs/switch_v87.yaml", direction: "encode", on_error: "reject" }
+    config: { spec_path: "examples/specs/iso8583-v87-ascii.yaml", direction: "encode", on_error: "reject" }
 
   - name: "decline-builder-west"
     type: "bento"
@@ -571,13 +571,13 @@ Two independent, local correlations chain here (east↔west and west↔uplink). 
 
 ## Dependencies and operational notes
 
-*   **Embedded only**: with `store: memory` (this tutorial) correlation state is in-process, no external store at all. `store: shared` would use the Mixer's embedded NATS KV. Either way there is no external dependency. The scheme sockets are plain TCP+TLS from the uplink gears.
+*   **Embedded only**: with `store: memory` (this tutorial) correlation state is in-process, no external store at all. A `shared` store on the NATS key-value bucket of the Mixer is **[Roadmap]**. The Conductor refuses any store but `memory` today. The scheme sockets are plain TCP+TLS from the uplink gears.
 *   **Latency discipline**: the Conductor and the uplink gears it drives MUST be co-deployed on the same Rack. Cross-region hops are explicit (an `out_<peer>` wired to another Conductor) and only taken when the destination tree reaches them (a local subtree drained), never accidentally.
 *   **Scaling a region**: region east demonstrates the pattern. Its scheme A route pools two local connections under a `least_loaded` node, each with its own encode+uplink leg. Both legs share `decode-scheme-a-east` (same dialect). Fan-in into a decoder is safe, just as it is into the Conductor's `in_reply` port. Adding a third connection is one more encode+uplink pair, one more leaf in the `least_loaded` node, and one reply wire into the shared decoder. The pool is defined by the scenario. Each port maps to exactly one connection.
 *   **Heterogeneous uplinks**: each uplink leg owns its own framing profile. In this scenario, scheme A uses plain 2-byte big-endian framing with ASCII encoding. Scheme B frames with a TPDU header and BCD encoding. The Conductor never sees either. Framing is entirely the I/O gear's concern.
 *   **Security**: the PAN flows to the scheme (a switch must authorize), so it is not parked. Parking here is limited to a non-PAN internal hint (DE 62), reattached on the response. SAD (PIN block, track data, CVV) is never persisted. At-rest encryption of persistent ticket stores is not yet implemented. Cardholder-data flows use the default `memory` store. They run hardened (memory locked against swap, core dumps disabled, buffers zeroized on release), so RAM contents can't leak via swap or a dump. The wires inside a Rack go through its memory too, and the cross-region wires are stored on the Mixer, encrypted at rest by default. See the [Conductor reference](../reference/gears/conductor.md#ticket-store-strategy). TLS material is per-uplink. The Rack↔Mixer transport is mTLS (Passport-based) as always.
 *   **Observability**: each hop appends to the `fluxMsg` path. Route decisions, destination-tree transitions, ticket ages, and per-destination availability are emitted as `flux.` metrics.
-*   **Main-region loss**: the Mixer, and with it the Snake that carries the wires between Racks, runs in the main region. If the main region becomes unreachable from west, `rack-west` stays up and reconnects by itself. A wire that stays inside `rack-west` goes through the Rack's memory and keeps working. Local terminal-to-uplink traffic is unaffected. What stops are the cross-region wires (`out_east` / `out_response_west`), which travel over the Snake. West keeps serving its own region and loses the any-to-any mesh. `store: memory` keeps west's correlation state inside the Rack process. (Had we chosen `store: shared`, ticket state would also live in the main-region KV. Even local traffic would depend on it.) See [A Rack without the Mixer](../reference/operations.md#a-rack-without-the-mixer).
+*   **Main-region loss**: the Mixer, and with it the Snake that carries the wires between Racks, runs in the main region. If the main region becomes unreachable from west, `rack-west` stays up and reconnects by itself. A wire that stays inside `rack-west` goes through the Rack's memory and keeps working. Local terminal-to-uplink traffic is unaffected. What stops are the cross-region wires (`out_east` / `out_response_west`), which travel over the Snake. West keeps serving its own region and loses the any-to-any mesh. `store: memory` keeps west's correlation state inside the Rack process. (With `store: shared` `[Roadmap]`, ticket state would also live in the main-region KV, and even local traffic would depend on it.) See [A Rack without the Mixer](../reference/operations.md#a-rack-without-the-mixer).
 
 > [!NOTE]
 > The Mixer runs in the main region (east) and is not highly available. A single Mixer is the sole point of coordination for cross-region transit (and, under `store: shared`, for ticket state). A replicated Mixer/Snake deployment across regions is `[Roadmap]`. It would let the mesh survive the loss of any one region. Until then, losing the main region stops what crosses between regions, and each region keeps serving what stays inside it, as described above.
@@ -648,9 +648,8 @@ Read together: under sustained multi-scheme load the switch never cross-wired a 
 | Cross-rack wires over the Snake | Available |
 | `bento` gear (decline authoring on the `error` path) | Available (requires the full Rack build, not `-tags nobento`) |
 | `conductor` gear (routing, tickets, timeout, `error` port) | Available |
-| `valet.store: memory` / `shared` | Available |
-| `valet.store: local_durable` | [Roadmap] (durability tier, later) |
-| At-rest encryption of persistent stores | [Roadmap] (use `memory` for regulated data until then) |
+| `valet.store: memory` | Available |
+| `valet.store: shared` · `local_durable` | [Roadmap] (the Conductor refuses them at start) |
 | Native TLS/mTLS on `io_iso8583` | Available |
 | Conductor Robot Framework suite (stress + chaos) | Available (`make test-robot-conductor`) |
 | Per-destination circuit breaker · peer heartbeats | [Roadmap] (availability-sensing refinements) |

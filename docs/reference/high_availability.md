@@ -86,7 +86,7 @@ Set `snake.external = true` and `snake.url` on each Rack, with every NATS server
 
 The Mixers share one durable queue group (`mixer.queue_group`) for the Hello and heartbeat messages of the Racks. One Mixer handles each message. When no Mixer can register a Rack yet, the Rack sends its Hello again until a Mixer answers.
 
-A subscription reads through a consumer on one server of the cluster. When that server stops, the Rack creates a new consumer on a server that is still up. This occurs after `snake.consumer_missed_heartbeats` missed heartbeats, one each `snake.operation_timeout`. The new consumer starts at the first message that the Rack did not complete, so the Rack receives the messages that were sent in the interval.
+A subscription reads through a consumer on one server of the cluster. When that server stops, the Rack creates a new consumer on a server that is still up. This occurs after `snake.consumer_missed_heartbeats` missed heartbeats, one each `snake.operation_timeout`. The new consumer starts at the first message that the Rack did not complete, so the Rack receives the messages that were sent in the interval. The consumer of a wire has the replica count of the stream by default (`snake.consumer_replicas`). A consumer with more than one replica stays on the servers that are still up, and the Rack binds it again there.
 
 A wire on the guaranteed lane delivers each message at least once. A message that its consumer sent through a server that stopped arrives again after `snake.ack_wait` (default `"10s"`). Messages can arrive out of order across the interval, and one message can arrive two times.
 

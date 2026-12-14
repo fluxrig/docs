@@ -68,7 +68,7 @@ graph LR
 
 ## Step 1: Setting up the suite
 
-Every Robot suite starts with a `*** Settings ***` block. We use the **`fluxrigLibrary`** to manage the lifecycle of our components.
+Every Robot suite starts with a `*** Settings ***` block. The **`fluxrigLibrary`** manages the lifecycle of the components.
 
 ```robot
 # test/robot/suites/iso8583/server_validation.robot
@@ -120,7 +120,7 @@ Server Loopback Validation (Functional)
 
 ## Step 3: Performance benchmarking
 
-To identify saturation points, we use **Load Tests** with higher volumes to determine the exact performance "Knee" of the environment.
+To find the saturation point (the "knee") of an environment, run **load tests** with higher volumes.
 
 ```robot
 Server Loopback Performance (Baseline 100 TPS)

@@ -53,7 +53,7 @@ The core `fluxrig` engine handles protocol orchestration. Specific business rule
 
 ## Standards compliance
 
-Our implementation strictly adheres to the following industry standards to ensure long-term ecosystem compatibility:
+The implementation follows these standards:
 
 *   **[W3C WebAssembly Core 2.0](https://www.w3.org/TR/wasm-core-2/)**: Ensures deterministic execution and binary portability.
 *   **[WASI (WebAssembly System Interface)](https://wasi.dev/)**: Provides a standardized, capability-based interface for system resources (limited to approved descriptors).

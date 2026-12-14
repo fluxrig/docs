@@ -43,20 +43,17 @@ Every **Wire** is **unidirectional**: it moves messages from exactly one output 
 
 ## Wire strategies
 
-Not all data requires the same durability profile. **fluxrig** lets you optimize the **Wire** per flow to meet performance and durability requirements.
+Not all data needs the same durability. Each wire travels on one of two lanes, chosen by its `lane` field (see [lanes](../reference/scenario.md#lanes)).
 
-| Strategy | Transport | Durability | Status | Industry Use Case |
-| :--- | :--- | :--- | :--- | :--- |
-| **Standard** | **NATS JetStream** | Persisted before it is acknowledged | Shipped | High-assurance payments, auditable IoT, finality. |
-| **Turbo** | **Go channels** | Volatile, lost on restart | **Planned** | Intranode logic that does not need to survive a crash. |
+| Lane | Transport | Delivery | Use |
+| :--- | :--- | :--- | :--- |
+| `guaranteed` | NATS JetStream, embedded in the Mixer | Stored before the emitting gear is told it was accepted | Wires between Racks, and flows that must survive a restart. |
+| `hot` | The memory of the Rack | At most once, in order. A message still queued when the Rack process ends is lost | Wires inside one Rack. This is the default there. |
 
 The trade is durability, not a number. What a hop costs depends on the machine,
 the disk and the scenario, so it is measured rather than quoted: the
 [roaming tutorial](../tutorials/roaming_enrichment.md) publishes a round trip
 observed on a stated machine, with what it does and does not mean.
-
-> [!WARNING]
-> **Turbo Wires (Planned)**: Turbo Wires offer sub-millisecond performance by bypassing the NATS bus for local intra-rack flows. This strategy is currently in technical design and targeted for the **future milestone**.
 
 ---
 
@@ -72,7 +69,7 @@ When a message moves between Gears or Racks, it carries its context in-band in t
 *   **Durability**: The underlying transport layer guarantees it with `At-Least-Once` delivery and high-availability retention.
 
 ### The coat check (stateless correlation)
-Some external networks (e.g., raw TCP) do not support the `fluxMsg` envelope. When a message must leave the system for one, we use the **Coat Check** pattern.
+Some external networks (e.g., raw TCP) do not support the `fluxMsg` envelope. When a message must leave the system for one, the **Coat Check** pattern applies.
 
 *   **The Drop-off**: Before the request exits the Rack, the Rack serializes its metadata context. It parks the context in a **ticket store**. The store is pluggable: `memory` (the default, in-process, RAM-only) for connection-bound flows, or a shared **NATS KV** store when any instance must redeem the reply. Correlation state stays local to the Rack by default, not cluster-wide.
 *   **The Ticket**: A unique identifier serves as the correlation key. The external system always returns it (such as a Transaction Stand-in (STAN) or Retrieval Reference Number (RRN)).
@@ -117,18 +114,19 @@ sequenceDiagram
 
 ## Control plane signaling
 
-Beyond business data, **fluxrig** maintains a dedicated, high-priority **Control Plane Signaling** hierarchy (`flux.ctrl.>`) for out-of-band management and safety triggers.
+Beyond business data, **fluxrig** sends commands to gears on the `flux.ctrl.>` subjects, for management and for link state.
 
 ### Message types & patterns
 
-| Signal | Subject Pattern | Description | Impact |
-| :--- | :--- | :--- | :--- |
-| **Kill Switch** | `flux.ctrl.kill.>` | Emergency cessation of Gear processing. | Immediately halts the target Gear's internal loops. |
-| **Conn Close** | `flux.ctrl.close.>` | Orchestrated termination of an I/O transport. | Triggers a clean socket closure and resource release. |
-| **Scenario Update** | `flux.ctrl.sync.>` | Pushing a new execution topology. | Starts the [Hot-Reload Process](deployment.md#operational-lifecycle-hot-reload). |
+| Signal | Subject | Description |
+| :--- | :--- | :--- |
+| **Gear command** | `flux.ctrl.<gear>` | A command for one gear. The [ISO 8583 I/O gear](../reference/gears/io_iso8583.md) closes a connection on `conn.close`. The Mixer API sends `sim.start`, `sim.stop`, `sim.rate` and `sim.reset` to the gear that runs a simulation. The observer gear starts and stops a run on `sim.start` and `sim.stop`. |
+| **Link state** | `flux.ctrl.link.<gear>` | An I/O gear announces `conn.up` and `conn.down` for its connections. A routing gear uses them to choose a live link. |
+| **Scenario update** | `flux.rack.<rack>.scenario` | The Mixer pushes a new scenario to a Rack. This starts the [hot reload](deployment.md#operational-lifecycle-hot-reload). |
 
-### Security & delivery
-*   **Order of Precedence**: Control messages always bypass the standard data-plane queues to ensure immediate execution, even if the primary business queues are saturated.
+### Delivery
+*   A gear receives its commands on a core NATS subscription, not through a JetStream consumer. Commands do not wait behind stored data. A command sent while the gear does not listen never reaches it.
+*   Each gear queues the commands it receives (`rack.control_queue_size`, see [configuration](../reference/configuration.md)). A command that finds the queue full is dropped and logged.
 
 ---
 
@@ -154,7 +152,7 @@ When a Rack starts or reloads a Scenario, it does not immediately activate the g
 
 *   **Pattern: Optional Error Routing**: Gears *can* define a logical `.err` port for error handling. Note that this is a **Logic-Driven Pattern**: the engine provides the wiring infrastructure. The individual Gear implementation must explicitly emit problematic data to the `.err` port upon failure.
 *   **Saga Pattern**: This pattern enables implementation of Sagas. A failure at a specific node triggers a compensating message (for example, a reversal or an automated alert). It restores the system to a clean terminal state.
-*   **Finality Governance**: We enforce a policy where every message eventually reaches a "Success" or "Failure" state. This keeps the system self-healing, auditable, and compliant with institutional data standards.
+*   **Finality**: every message ends in a "Success" or a "Failure" state. No message stays open, so every outcome can be audited.
 
 > [!TIP]
 > **Transport Abstraction**: By leveraging high-level messaging abstractions, **fluxrig** decouples business logic from the underlying NATS transport. This allows you to test complex Gear logic in-memory without a network server, ensuring technical validation during development.
