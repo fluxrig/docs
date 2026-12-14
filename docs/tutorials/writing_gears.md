@@ -199,7 +199,7 @@ func (s *Server) handleConn(conn net.Conn) {
 
 ## Step 6: Reply to the source
 
-The `Process` method handles asynchronous signals returning from the pipeline. We use the **Signal metadata** to route the response back to the correct physical socket.
+The `Process` method handles asynchronous signals returning from the pipeline. The gear uses the **Signal metadata** to route the response back to the correct physical socket.
 
 ```go
 func (s *Server) Process(ctx context.Context, msg *fluxmsg.FluxMsg) (*fluxmsg.FluxMsg, error) {
@@ -285,7 +285,7 @@ func TestGear_Process(t *testing.T) {
 ```
 
 > [!IMPORTANT]
-> **Zero-loss shutdown**: Always implement the `Drain` and `Stop` hooks. The `Drain` phase signals the logic to stop accepting new signals. It finishes work-in-progress. This ensures a graceful institutional handover.
+> **Graceful shutdown**: Always implement the `Drain` and `Stop` hooks. `Drain` tells the gear to stop accepting new signals and to finish the work in progress. The Rack calls `Drain` when it shuts down, within `rack.drain_timeout`. A scenario update calls only `Stop`, so `Stop` must leave nothing half-done that matters.
 
 ---
 

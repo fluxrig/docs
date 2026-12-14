@@ -1,6 +1,6 @@
 # Building polyglot gears with WebAssembly (Zig)
 
-fluxrig supports writing custom Gears in any language that compiles to WebAssembly (Wasm) and adheres to our minimal ABI. This tutorial shows how to build a Wasm Gear with [Zig](https://ziglang.org/).
+fluxrig supports writing custom Gears in any language that compiles to WebAssembly (Wasm) and follows the minimal fluxrig ABI. This tutorial shows how to build a Wasm Gear with [Zig](https://ziglang.org/).
 
 Use Zig for Wasm gears. It generates small binaries. It has no hidden runtime. It supports WebAssembly targets natively.
 
@@ -27,7 +27,7 @@ const std = @import("std");
 var gpa = std.heap.GeneralPurposeAllocator(.{}){};
 const allocator = gpa.allocator();
 
-// Host functions we expect
+// Host functions the gear imports
 extern "env" fn log(level: i32, ptr: [*]const u8, len: i32) void;
 
 fn hostLog(level: i32, msg: []const u8) void {
@@ -49,8 +49,8 @@ export fn free(ptr: [*]u8, len: u32) void {
 export fn process(ptr: [*]u8, len: u32) u64 {
     hostLog(2, "Zig Wasm Gear: Processing message!");
 
-    // In a real gear, we would decode the CBOR payload here.
-    // For this example, we'll act as a pass-through filter.
+    // A real gear decodes the CBOR payload here.
+    // This example passes the payload through unchanged.
     const input = ptr[0..len];
     
     // Allocate buffer for response

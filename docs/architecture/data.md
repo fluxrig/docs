@@ -16,7 +16,7 @@ At the center of the ecosystem is the **`fluxMsg`**, a structured representation
 
 ### Deterministic binary serialization
 
-We use **Deterministic CBOR (RFC 8949)** as the project wire language. This provides the foundation for institutional data-plane trust:
+The wire format is **Deterministic CBOR (RFC 8949)**. It gives the data plane these properties:
 
 1.  **Bit-Perfect Stability**: The same logical message results in an identical byte-for-byte signature, enabling reliable cryptographic verification.
 2.  **Type Fidelity**: Field types are preserved throughout the signal path, eliminating ambiguity in financial and industrial calculations.
@@ -42,7 +42,7 @@ For the full technical specification of the `fluxMsg` fields, system flags, and 
 
 ## Technical identity model
 
-To ensure data sovereignty and end-to-end auditability across thousands of distributed nodes, we implement a dual-track identity model.
+Two identifiers follow every message, so that it can be audited from end to end across many nodes.
 
 ### flux_id (transactional tracer)
 Every signal entering the rig receives a **`flux_id`**, a **128-bit, time-ordered unique identifier (UUID v7)**.
@@ -61,7 +61,7 @@ Components that require persistent identity (Racks, Gears, Scenarios) receive an
 
 ## Schema governance
 
-We strictly separate the **Tactical Structure** of a signal from its **Topological Path**.
+The **structure** of a signal and its **path** through the topology are kept apart.
 
 ### fluxSpec (logical schema)
 Defined via the **Spec Definition Language (SDL)**, these schemas define the structure of external protocols (e.g., "ISO8583 Dialects").

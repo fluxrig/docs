@@ -13,7 +13,7 @@ The signal leveler for financial protocol normalization.
 
 The `codec_iso8583` gear functions as the **Signal Leveler** (Normalization Engine) of the payment mixer. It is a **Native Gear** (Go) responsible for transforming raw, "noisy" protocol dialects (ISO8583 binary/BCD) into a clean, structured **[fluxMsg](../data_model.md#fluxmsg-structure-payload)** (CBOR) format.
 
-The gear uses the **[Moov ISO8583](https://github.com/moov-io/iso8583)** engine. The engine levels technical variances between card schemes into a uniform semantic layer for the internal **[Master Bus Architecture](../../architecture/overview.md#transaction-flow-strategy-two-speed)**.
+The gear uses the **[Moov ISO8583](https://github.com/moov-io/iso8583)** engine. The engine levels technical variances between card schemes into a uniform semantic layer for the internal **[Master Bus Architecture](../../architecture/three_clocks.md#the-edge-clock-answer-now-forget-after)**.
 
 | Attribute | Details |
 | :--- | :--- |
@@ -108,7 +108,7 @@ The gear uses a **[YAML SDL](../specs/iso8583_sdl.md)** to define dialect rules,
 
 ## Configuration reference
 
-The **Manifest reference** table at the top of this page carries the full field list, with types and defaults. This gear follows the **[Stack is the Spec](../tech_stack.md)** principle. We do not reinvent the protocol parser. We embed the standard **Moov** library.
+The **Manifest reference** table at the top of this page carries the full field list, with types and defaults. This gear follows the **[Stack is the Spec](../tech_stack.md)** principle. The gear does not reinvent the protocol parser. It embeds the [moov-io/iso8583](https://github.com/moov-io/iso8583) library.
 
 ## Specification resolution
 

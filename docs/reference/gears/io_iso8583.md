@@ -220,7 +220,7 @@ The **Egress Connector**, actively dialing out to upstream processing hosts, fin
 
 ## Ecosystem integration: Moov & NATS
 
-**fluxrig** embeds the **Moov ISO8583** logic within its internal high-speed **[Master Bus](../../architecture/overview.md#transaction-flow-strategy-two-speed)**. Our architecture maintains a strict **Separation of Concerns**:
+**fluxrig** embeds the **Moov ISO8583** logic within its internal high-speed **[Master Bus](../../architecture/three_clocks.md#the-edge-clock-answer-now-forget-after)**. The responsibilities stay separate:
 
 | Stage | Responsibility | Component |
 | :--- | :--- | :--- |

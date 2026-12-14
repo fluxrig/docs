@@ -7,10 +7,10 @@ excerpt: data mapping using the Bento (mit) engine and Bloblang.
 
 # Bento gear
 
-The `bento` gear integrates the **Bento** engine (MIT Fork) into `fluxrig`. In the current release, it provides data mapping and logic via **[Bloblang](https://warpstreamlabs.github.io/bento/docs/guides/bloblang/about)** and **Standard I/O** (Files, Stdout). 
+The `bento` gear integrates the **[Bento](https://warpstreamlabs.github.io/bento/)** engine (MIT fork) into `fluxrig`. It gives data mapping and logic through **[Bloblang](https://warpstreamlabs.github.io/bento/docs/guides/bloblang/about)**. It also gives these inputs and outputs: HTTP client and server, WebSocket, TCP, UDP and Unix sockets, files, CSV, stdin and stdout, and subprocesses.
 
 > [!NOTE]
-> **Connector Status**: The Bento ecosystem supports 100+ connectors. The standard `fluxrig` binary currently includes the **Pure Logic** and **Local I/O** sets to maintain a lightweight footprint. **Institutional Connectors** (Kafka, SQL, AWS, etc.) are currently in the **future roadmap**. A custom binary build can enable them.
+> **Connector status**: The standard `fluxrig` binary includes two Bento component sets: `pure` (processors and Bloblang) and `io` (the inputs and outputs above). Other Bento connectors, for example Kafka, MQTT, SQL and AWS, are not in the binary **[Roadmap]**. A build of `fluxrig` that imports more Bento component packages can add them.
 
 | Attribute | Details |
 | :--- | :--- |
@@ -43,6 +43,7 @@ Wraps the Bento stream processor (file, socket, websocket and HTTP I/O, Bloblang
 | Port | Direction | Role | Summary |
 |---|---|---|---|
 | `in` | input | message | Message into the Bento pipeline (when an input port is declared). |
+| `out` | output | message | Message out of the pipeline, when no output port is declared. |
 | `out.<name>` | output (dynamic) | message | Message out of a declared Bento output port. |
 
 **Configuration**
@@ -64,8 +65,8 @@ graph LR
     end
     FluxIn(("in (fluxrig)")) ==> BentoIn
     BentoOut ==> FluxOut(("out (fluxrig)"))
-    ExternalA(("External System<br/>(e.g., Kafka)")) -.-> BentoIn
-    BentoOut -.-> ExternalB(("External System<br/>(e.g., S3)"))
+    ExternalA(("External system<br/>(e.g., an HTTP API)")) -.-> BentoIn
+    BentoOut -.-> ExternalB(("External system<br/>(e.g., a file)"))
 ```
 
 ## Configuration safety
@@ -83,6 +84,16 @@ The Gear automatically bridges `fluxrig` and Bento based on your `ports` definit
 2.  **Egress (Bento -> `fluxrig`)**:
     *   If you define `ports.outputs` and **provide no Bento output**, the gear **injects** a `flux_out_<gearname>` output sink.
     *   If you define a complex `bento.output` (e.g., a `switch` for routing), you must manually target the `flux_out_<gearname>` plugin for internal ports.
+
+### Acknowledgement
+
+On a wire over the bus, the gear acknowledges a message when its output writes it, or when the pipeline drops it. Until then the message is not delivered for the bus:
+
+*   If the output fails, the bus delivers the message again.
+*   If a scenario update or a stop ends the gear first, the next gear gets the message again.
+*   If the output takes longer than `snake.ack_wait` (10 seconds by default), the bus delivers the message again, and the output can write it two times.
+
+A `buffer` in `bento` acknowledges a message when the buffer holds it, before the output writes it. A wire through memory (`hot` lane) has no acknowledgement: the gear accepts the message when the message enters its input queue.
 
 ## Seen in use
 

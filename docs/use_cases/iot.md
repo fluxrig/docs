@@ -7,19 +7,20 @@ title: Internet of Things (IoT)
 
 **fluxrig** is a distributed runtime for asynchronous data acquisition across unreliable networks. It functions as an **IoT Edge Runtime**. It multiplexes what reaches it into a unified, cloud-native stream. Radio fleets on LoRaWAN, Zigbee, BLE or CAN bus arrive through the network server or concentrator that already terminates them, over TCP, HTTP or WebSocket. fluxrig sits behind that link. It does not speak the radio itself.
 
-Shifting complexity to the **Distributed Node** allows this. **fluxrig** allows organizations to reduce recurring carrier costs. It allows them to maintain data integrity during backhaul outages. It allows them to retain full ownership of their telematic logic.
+The work happens on the node at the edge. A Rack filters readings before they cross the backhaul, so the carrier link carries less. It keeps running the flows that stay inside it while the backhaul is down. The logic stays in your scenarios, under your control.
 
 ---
 
 ## Deployment patterns
 
-Unlike monolithic IIoT gateways, **fluxrig** provides a flexible spectrum of operational patterns for high-density device orchestration.
+Three patterns cover most field deployments.
 
 ### The autonomous field gateway
-Use it for disconnected environments (e.g., Cold Chain, AgTech). The **Rack** acts as a high-reliability persistence node with deterministic finality.
+Use it where the backhaul drops, for example in cold chain or agriculture.
 
-*   **Deterministic persistence**: The setup implements a high-concurrency **CBOR-encoded Binary WAL** (Write-Ahead Log). Buffered data survives LTE or Satellite network dropouts. (At-rest encryption of the WAL is a **[Roadmap]** feature. Until it ships, do not persist regulated data unencrypted.)
-*   **Edge data filtering**: Analyze data locally at the source. Transmit only "Significant Events" (e.g., Temperature Variance > 0.5C). Discard redundant heartbeats. This cuts recurring carrier costs.
+*   **Short outages**: a flow that stays inside the Rack keeps running. While the backhaul is down, messages for the Mixer wait in memory, up to `rack.outbox_max_messages` (10000 by default). They go when the link returns. Past that limit, the oldest is dropped and counted. A restart of the Rack loses what waits.
+*   **Long outages**: a store on the disk of the Rack for messages (a NATS leaf node) is **[Roadmap]**. Until it ships, size the outbox for the longest outage you plan for, or keep the data at the source until the link returns.
+*   **Edge data filtering**: Analyze data locally at the source. Send only "Significant Events" (e.g., Temperature Variance > 0.5C). Discard redundant heartbeats. This cuts recurring carrier costs.
 
 ### The transparent asset proxy
 Use it for individual telematic units or industrial vehicles.
@@ -30,7 +31,7 @@ Use it for individual telematic units or industrial vehicles.
 ### The LPWAN consolidation hub
 Multiplex a dense sensor estate, whatever radio it runs on, into one stream. The network server terminates the radio. A Rack takes it from there.
 
-*   **Telemetry aggregation**: The hub collects data from thousands of low-power leaf nodes. It flattens the telemetry into a unified schema. It flushes it to the Management Mixer over the Snake, with TLS.
+*   **Telemetry aggregation**: The hub collects data from many low-power leaf nodes. It flattens the telemetry into a unified schema. It sends it to the Mixer over the Snake, with TLS.
 
 ---
 
@@ -39,10 +40,10 @@ Multiplex a dense sensor estate, whatever radio it runs on, into one stream. The
 <LikeC4 project="iot-gateway" view="flow" height={440} />
 
 ### Step-by-step processing
-1.  **Data multiplexing (1-2)**: Ingest heterogeneous data from mesh and trackers into the Rack.
-2.  **Deterministic WAL (3)**: Anchor every bit to the local immutable archive before any network processing.
-3.  **Autonomous filtering (4-5)**: Discard redundant data locally. Only high-value events enter the encrypted tunnel.
-4.  **Sovereign command (6)**: The central Mixer receives a clean, normalized, and secured stream for orchestration.
+1.  **Radio (1-2)**: the network server or gateway terminates the radio of each sensor.
+2.  **Ingress (3)**: it publishes each reading as JSON, and a Bento input on the Rack takes it.
+3.  **Filtering (4-5)**: a Bloblang mapping or a Wasm gear maps each reading and drops the redundant ones. Only significant events go into the tunnel.
+4.  **Central (6)**: the Mixer receives a normalized stream, over TLS.
 
 ---
 

@@ -5,12 +5,12 @@ title: Testing & quality assurance
 
 # Institutional verification and QA
 
-The project engineers **fluxrig** for institutional critical paths. Our Quality Assurance (QA) posture follows the principle that "almost working" is an architectural failure. We use a tiered testing strategy that separates process reliability from business protocol accuracy and uses the platform as its own **Verification Suite**.
+**fluxrig** carries critical traffic, so "almost working" counts as a failure. The tests have tiers. One tier validates process reliability. Another validates the accuracy of the business protocol. The platform is its own **verification suite**: the integration suites drive real Mixers and Racks.
 
 ---
 
 ## Tiered assurance model
-We maintain three distinct layers of validation to ensure system integrity, protocol compliance, and operational stability.
+Three layers validate system integrity, protocol compliance and operational stability.
 
 ### Tier A: Core engineering (Go)
 This layer validates the engine's internal integrity and focuses on the Go codebase.
@@ -76,7 +76,7 @@ In a "Hard Engineering" environment, a passing test suite is not just the absenc
 ---
 
 ## Load generation
-We use the native **[iso8583-tool](../reference/tools/iso8583_tool.md)** to simulate real-world transaction patterns against the **Data Plane**.
+The suites use the native **[iso8583-tool](../reference/tools/iso8583_tool.md)** to simulate real-world transaction patterns against the **Data Plane**.
 
 *   **Mode**: Load / Stress / Latency-Injection.
 *   **Metrics**: Track high-precision RTT (Round Trip Time) and report SLA compliance with HDRHistograms.

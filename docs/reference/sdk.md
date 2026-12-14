@@ -39,6 +39,18 @@ type NativeGear interface {
 | **`fluxMsg`** | The canonical, CBOR-ready data structure for all internal signals. |
 | **`FluxID`** | Deterministic 128-bit UUID v7 identifiers for signal tracing. |
 
+### Acknowledgement on the bus
+
+On a wire over the bus, the Rack acknowledges a message when `Process` returns nil. If `Process` returns an error, the bus delivers the message again. A gear that hands the message to work that ends later calls `sdk.DeferAck` in `Process`, with the context that `Process` received:
+
+```go
+settle, ok := sdk.DeferAck(ctx)
+// Hand msg to the work. When the work ends, call settle(nil),
+// or settle(err) to have the bus deliver msg again.
+```
+
+Until the gear calls `settle`, the message is not delivered for the bus: a scenario update gives it again to the next gear. Call `settle` once. `ok` is false on a wire through memory, which has no acknowledgement.
+
 ## Signal flow lifecycle
 
 1.  **Ingestion**: A southbound Gear (e.g., `io_tcp`) consumes raw wire bytes and wraps them in a `fluxMsg` envelope.

@@ -12,6 +12,28 @@ This page lists what you do to move a running fleet from one release to the next
 
 The page starts at v0.13. For an upgrade from an earlier release, read the BREAKING entries of each release you cross in the changelog.
 
+## From v0.17 to v0.18 {#v017-to-v018}
+
+### Generate the NATS users of the Racks again
+
+Do this if an external NATS gives each Rack its own user, from `fluxrig scenario permissions`.
+
+- Each wire that a Rack reads from the bus has a durable consumer with a fixed name. The Rack creates it, looks it up, and resets it when it binds it again.
+- The users that v0.17 wrote do not allow the reset. Without it the Rack still runs, but a message that was left unacknowledged arrives again only after `snake.ack_wait`, not at once.
+- Generate the users again with the v0.18 binary, and load them into the NATS before the Racks start.
+
+### Read the database of a new Mixer with DuckDB 2.0
+
+Do this if a tool outside fluxrig reads `flux.duckdb`.
+
+- The Mixer links DuckDB 2.0.1. A database that it creates is in a format that DuckDB 1.5 cannot open.
+- A database that an earlier Mixer created keeps its format. An earlier Mixer can still open it after this one wrote to it.
+- Read the database of a new Mixer with DuckDB 2.0 or later.
+
+### Expect the first activation to set the start of new wires
+
+A scenario activated before v0.18 has no activation time in the registry. Until the next activation, a Rack that creates the consumer of a wire starts it at new messages. Activate the scenario again after the upgrade to set the time.
+
 ## From v0.16 to v0.17 {#v016-to-v017}
 
 Upgrade the Mixer, then every Rack, in the same maintenance window. A Rack of v0.16 still stores a binary field as hex text, and the mixed-version behaviour of this change was not tested.

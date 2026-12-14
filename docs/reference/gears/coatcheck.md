@@ -24,7 +24,7 @@ fluxrig resolves the [Asymmetric Bus Scaling](../../use_cases/payments.md#operat
 | :--- | :--- |
 | **Analogy** | **State Cache / Patch Memory** |
 | **Source Code** | [pkg/gears/native/coatcheck](https://github.com/jaab-tech/fluxrig/tree/main/pkg/gears/native/coatcheck) |
-| **Tech Stack** | **[NATS JetStream (KV)](../../architecture/overview.md#transaction-flow-strategy-two-speed)** |
+| **Tech Stack** | **[NATS JetStream (KV)](../../architecture/three_clocks.md#why-nats-carries-the-fast-messages)** |
 | **Pattern** | **[Claim Check](https://www.enterpriseintegrationpatterns.com/patterns/messaging/StoreInLibrary.html)** EIP |
 | **Mandatory Consumed Metadata**| `[key_fields]` (The Ticket) |
 | **Optional Consumed Metadata** | `meta.coatcheck.ttl` |

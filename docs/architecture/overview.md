@@ -99,37 +99,22 @@ The **Rack** is the execution engine that lives locally or at the infrastructure
 
 ## The orchestration spectrum
 
-Unlike monolithic gateways, **fluxrig** operates across an **Orchestration Spectrum**. We separate the "Hot Path" (Mission-Critical Signal Processing) from the "Cold Path" (High-Assurance Business Orchestration).
+Unlike monolithic gateways, **fluxrig** operates across an **Orchestration Spectrum**. It separates the "Hot Path" (signal processing on the critical path) from the "Cold Path" (business orchestration).
 
 1.  **Passive Monitoring**: Non-intrusive shadow mirroring of traffic for risk-free validation.
 2.  **Mission-Critical Signal Processing**: The low-latency Rack pipeline for protocol normalization and localized logic.
-3.  **High-Assurance Business Orchestration**: The Mixer-hosted **Durable Orchestration** engine for long-running processes (e.g., settlements, disputes).
+3.  **Business orchestration** `[Roadmap]`: a durable orchestration engine for long-running processes (for example settlements and disputes). See [Three clocks](three_clocks.md).
 
 > [!TIP]
 > For sector-specific implementations of this spectrum, see the **[Payment](../use_cases/payments.md)**, **[IoT](../use_cases/iot.md)**, and **[Industrial](../use_cases/industrial.md)** architectural spectrums.
 
 ---
 
-## Transaction flow strategy (two-speed)
+## Three clocks: edge, core and data
 
-### The hot path: mission-critical signal processing
-*   **Scope**: Real-time signal processing and authorization.
-*   **Performance**: The Rack measures Gear latency per message and exports it. The suites in this repository report it. No figure appears here, because an overhead number without the machine and the load that produced it is not one.
-*   **Engine**: **Native Rack pipeline**.
+A transaction crosses three kinds of work, each on its own clock. The **edge** clock owns the reply and runs one message at a time: this is the Rack. The **core** clock owns the workflow and runs from seconds to months: durable orchestration (Temporal) is `[Roadmap]`. The **data** clock owns the record: telemetry storage and the audit trail on the Mixer.
 
-### The cold path: high-assurance business orchestration **[Roadmap]**
-*   **Scope**: Long-running, stateful business processes (e.g., smart reversals, settlements).
-*   **Goal**: Ensure eventual consistency and correctness for complex workflows.
-*   **Engine**: **[Roadmap]** Durable Orchestration (Temporal).
-
-### Workflow vs execution
-
-| Feature | **Durable Orchestration** [Roadmap] | **Deterministic Processing** |
-| :--- | :--- | :--- |
-| **Role** | **Director**: Decides *what* and *when*. | **Processor**: Decides *how* (I/O & Logic). |
-| **State** | **Stateful**: Full workflow history. | **Stateless**: Message-at-a-time. |
-| **Latency** | **High** (ms to days). | **Ultra-Low**: (microseconds). |
-| **Example** | **Example**: "Run Reconciliation A, then B." | "Transform ISO8583 to CBOR." |
+[Three clocks](three_clocks.md) explains what each clock keeps, why NATS carries the fast messages, and how fluxrig differs from business orchestration tools.
 
 ---
 

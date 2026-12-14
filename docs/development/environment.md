@@ -5,11 +5,11 @@ title: Environment & layout
 
 # Engineering environment and layout
 
-This guide provides the architectural roadmap to navigate the **fluxrig** repository and configure a professional engineering environment. We adhere to **Architectural Autonomy** principles, so every developer workstation functions as a complete, autonomous validation environment.
+This guide shows the layout of the **fluxrig** repository and how to set up a workstation for development. One workstation runs the full system: the Mixer, a Rack, the unit tests and the integration suites.
 
 ## Standard Go project layout
 
-**fluxrig** follows the **Standard Go Project Layout** (`cmd`, `pkg`, `internal`) to ensure strict separation of concerns between entrypoints and library logic.
+**fluxrig** follows the common Go layout. `cmd/` holds the entrypoints. `pkg/` holds the library code.
 
 ### Repository map
 
@@ -40,9 +40,9 @@ This guide provides the architectural roadmap to navigate the **fluxrig** reposi
 └── test/               # E2E (shell) and integration (Robot Framework)
 ```
 
-`pkg/` holds more than this. `go doc ./pkg/...` is the full list. There is no
-`internal/` directory. Every package here is importable, and the project keeps the API surface
-deliberate. The compiler does not enforce it.
+`pkg/` holds more than this. `go list ./pkg/...` gives the full list. The only `internal/` package
+is `internal/natstest`, a test helper. Every package under `pkg/` is importable. The project keeps
+that API surface deliberate, and the compiler does not enforce it.
 
 ### Core philosophy
 1.  **Clean Core**: The primary repository contains only the build artifacts and protocol libraries.
@@ -52,7 +52,7 @@ deliberate. The compiler does not enforce it.
 
 ## Local "dual head" environment
 
-For standard development, we use a **"Dual Head"** topology that runs both the **Mixer** (Control Plane) and **Rack** (Data Plane) on a single workstation.
+For development, run the **Mixer** (control plane) and a **Rack** (data plane) on one workstation.
 
 ### Architecture diagram
 
@@ -66,7 +66,7 @@ graph LR
         Rack["The Rack (Data Plane)"]
         CLI["fluxrig CLI"]
         
-        Rack == "TLS" ==> Snake
+        Rack == "Bus link" ==> Snake
         Rack == "Status Stream" ==> Snake
         CLI == "Management (REST)" ==> API
     end
@@ -83,9 +83,10 @@ The Mixer provides the transport layer locally by embedding NATS JetStream.
 1.  **Start Control Plane**:
     ```bash
     cp examples/configs/fluxrig-mixer.toml.example fluxrig-mixer.toml
+    export FLUXRIG_API_AUTH_TOKEN=$(openssl rand -hex 16)
     ./bin/fluxrig-mixer -c fluxrig-mixer.toml
     ```
-    *The Mixer starts the local transport layer (NATS) and exposes the internal registry.*
+    *The Mixer starts the embedded NATS server and the management API. It does not start without an API token.*
 
 2.  **Start Data Plane (Rack)**:
     ```bash
@@ -96,6 +97,7 @@ The Mixer provides the transport layer locally by embedding NATS JetStream.
 
 3.  **Manage Fleet**:
     ```bash
+    export FLUXRIG_API_TOKEN=<the value of FLUXRIG_API_AUTH_TOKEN>
     ./bin/fluxrig racks                    # what the Mixer has registered
     ./bin/fluxrig admin racks approve <id>  # let a pending one in
     ```
@@ -104,21 +106,23 @@ The Mixer provides the transport layer locally by embedding NATS JetStream.
 
 ## Institutional stack (Tooling invariants)
 
-To ensure deterministic builds across the engineering fleet, all workstations must adhere to the following stack:
+Every workstation uses the same tools, so that builds give the same result:
 
-*   **Compiler**: Go 1.26+ (Strictly enforced via `go.mod`).
-*   **Linters**: `golangci-lint` v1.60+ and `gosec` for security audits.
-*   **Infrastructure**: Docker with **Testcontainers** support for Tier B/C validation.
-*   **Cryptography**: **Cosign** for artifact signing and verification. **[Planned]** Not used today: no release or CI step signs with it yet (see the security roadmap). Listed here as the intended tool, not as present toolchain.
+*   **Compiler**: Go 1.27.5 or later. `go.mod` sets the version.
+*   **C compiler**: the Mixer links DuckDB through cgo.
+*   **[swag](https://github.com/swaggo/swag)**: `make build` regenerates the OpenAPI spec of the Mixer with it.
+*   **Linter**: [golangci-lint](https://golangci-lint.run/) v2. CI uses v2.12.2. `make build` runs `make lint` first. `make build-bin` builds without the linters.
+*   **Integration suites**: Python 3. `make test-robot` creates a virtual environment and installs [Robot Framework](https://robotframework.org/) in it. `make regression` also needs the `duckdb` CLI.
+*   **Artifact signing** `[Planned]`: [Cosign](https://github.com/sigstore/cosign). No release or CI step signs artifacts yet. See the [security roadmap](../architecture/security.md).
 
 > [!NOTE]
-> **Technical autonomy**: The project designs the **fluxrig** repository for **Air-Gap Readiness**. It vendors all critical dependencies or makes them manageable via local caching, ensuring the Factory can operate without external internet dependencies.
+> **Offline builds**: the repository does not vendor its dependencies. To build without network access, fill the Go module cache first with `go mod download`.
 
 ---
 
 ## Toolchain and automation
 
-We use `make` as the universal entrypoint for all developer operations.
+`make` runs every developer task.
 
 | Command | Role |
 | :--- | :--- |
@@ -126,13 +130,13 @@ We use `make` as the universal entrypoint for all developer operations.
 | **`make test`** | Execution of the Go unit test suite with race detection. |
 | **`make test-robot`** | Execution of the Robot Framework protocol validation suites. |
 | **`make regression`** | Execution of the full system E2E regression suite. |
-| **`make lint`** | Runs `golangci-lint` and `gosec` security audits. |
+| **`make lint`** | Runs `golangci-lint` and the repository guards, including the check that the Rack links no cgo. |
 | **`make openapi`** | Generates the OpenAPI YAML spec from Mixer code. |
 | **`make clean`** | Wipes build artifacts, test logs, and local persistence data. |
 
 ### Compilation flags (CGo)
 When you build binaries manually, note the following environment variable invariants:
 
-*   **The Rack / CLI (`fluxrig`)**: Pure static Go. You must compile it with **`CGO_ENABLED=0`** for Distroless compatibility.
-*   **The Mixer (`fluxrig-mixer`)**: Embedded databases. You must compile it with **`CGO_ENABLED=1`** to link the DuckDB engine.
-*   **The regression suite**: needs the **`duckdb` CLI** on the PATH. Four suites read the Mixer's store with it to check what was actually persisted. `make regression` refuses to start without it rather than reporting a Rack that never registered.
+*   **The Rack / CLI (`fluxrig`)**: Pure static Go. Compile it with **`CGO_ENABLED=0`**. `make build` does this. `make lint` fails if a change makes the Rack import DuckDB.
+*   **The Mixer (`fluxrig-mixer`)**: Embedded databases. Compile it with **`CGO_ENABLED=1`** to link the DuckDB engine.
+*   **The regression suite**: needs the **`duckdb` CLI** on the PATH. Some suites read the Mixer's store with it to check what was actually persisted. `make regression` refuses to start without it rather than reporting a Rack that never registered.

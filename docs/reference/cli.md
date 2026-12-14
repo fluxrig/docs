@@ -26,6 +26,7 @@ The unified tool for operators and edge runtimes.
 |---------|-------------|
 | `fluxrig keys gen-cluster` | Generate a new Cluster Authority keypair |
 | `fluxrig keys inspect <path>` | Inspect a Passport file (`rack.flux` by default) |
+| `fluxrig keys store-key [cluster-key-path]` | Print the key that encrypts the message store of the Mixer when `snake.store_key_file` is not set. Save it with mode 0600 and name it in `snake.store_old_key_file` before you replace the cluster key. Without it the store is unreadable. |
 
 **Flags for `gen-cluster`**:
 
@@ -41,6 +42,7 @@ Wasm payloads use cryptographic identities to ensure secure edge distribution.
 |---------|-------------|
 | `fluxrig wasm sign <file>` | Sign a `.wasm` file using an Ed25519 vendor key |
 | `fluxrig wasm import <file>` | Import and validate a signed Wasm binary into the Mixer catalog |
+| `fluxrig wasm list` | List the Wasm modules in the Mixer catalog |
 | `fluxrig wasm keys list` | List the trusted vendors of the keyring, with the SHA-256 fingerprint of each key, revoked ones included |
 | `fluxrig wasm keys trust <vendor> <key-file>` | Trust a vendor key on every Mixer, or replace it |
 | `fluxrig wasm keys revoke <vendor>` | Stop trusting a vendor on every Mixer |
@@ -50,7 +52,7 @@ Wasm payloads use cryptographic identities to ensure secure edge distribution.
 # Developer: sign the compiled logic with the vendor key file
 fluxrig wasm sign my_logic.wasm ./vendor.key
 
-# Operator: trust the vendor, then import the logic into the sovereign catalog
+# Operator: trust the vendor, then import the logic into the catalog
 fluxrig wasm keys trust acme ./vendor.key.pub
 fluxrig wasm import my_logic.wasm
 ```
@@ -66,13 +68,12 @@ The trusted vendor keys are one keyring on the bus, shared by every Mixer. `trus
 | Command | Description |
 |---------|-------------|
 | `fluxrig admin racks list` | List all registered racks |
-| `fluxrig admin racks list --status pending` | [DEPRECATED] Use API for status filtering. |
 | `fluxrig admin racks approve <id> --name <name>` | Approve a pending rack and assign identity |
 | `fluxrig admin racks suspend <id>` | Suspend a rack (blocks traffic, keeps identity) |
 | `fluxrig admin racks activate <id>` | Reactivate a suspended rack |
 | `fluxrig admin racks remove <id>` | Remove a rack from registry (destroys identity) |
 | `fluxrig admin racks shutdown <id>` | Gracefully shutdown a Rack edge node |
-| `fluxrig admin racks set-log-level <id> <level>` | Set log level (debug/info/warn/error) |
+| `fluxrig admin racks set-log-level <id> <level>` | Set log level (trace/debug/info/warn/error) |
 
 **Common Flags**:
 
@@ -206,6 +207,26 @@ fluxrig scenario viz payment_flow.yaml
 
 The command generates a LikeC4 model from the scenario, for interactive drill-down and
 topology validation. The output is plain text. View it with the `likec4` CLI.
+
+**Describing a scenario in CALM**:
+
+```bash
+fluxrig scenario calm payment_flow.yaml
+```
+
+The command writes the topology of the scenario as a [CALM](https://calm.finos.org) 1.3 architecture, in `build/calm/payment_flow.architecture.json`. It describes the same topology as `viz`: the Racks, the gears deployed to them, the wires, the sockets and the Mixer.
+
+- A Rack and the Mixer are `system` nodes, and a gear is a `service`. A zone (from the `region` label of a Rack) is a `network`. The outside of the socket of an I/O gear is an `actor`.
+- A gear is `deployed-in` its Rack. A gear with no deploy target runs on every Rack and is in a container of its own.
+- The `metadata` of each node holds what belongs to fluxrig, under the key `fluxrig`: its kind, the type and category of a gear, and the name of the Rack. The `unique-id` of a Rack is its name.
+- A wire that names a gear no one defines becomes a node of kind `missing`, and the command reports each irregularity on stderr.
+
+**Flags for `calm`**:
+
+- `-o, --out` - Output directory (default: `build/calm`)
+- `--stdout` - Write the architecture to standard output instead of a file
+
+A running Mixer serves the architecture of its active scenario at `GET /api/v1/topology/calm`.
 
 ### Operations & simulation examples
 

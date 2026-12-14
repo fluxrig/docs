@@ -43,33 +43,33 @@ To simplify operations and reduce the maintenance surface, **fluxrig** ships as 
 
 ### `fluxrig` (the sovereign node)
 *   **Role**: The stateless execution edge. Contains the **Rack** runtime and the operational CLI.
-*   **Build**: Pure Go (Static). Zero external dependencies (no glibc requirements).
+*   **Build**: Pure Go, built with `CGO_ENABLED=0`. The binary is static and needs no system library, not even glibc.
 *   **Target**: Edge gateways, industrial IoT devices, and secure CI/CD runners.
-*   **Footprint**: A 34 MB static binary (linux/amd64, this release). Nothing else is installed, which is the property that matters at the edge more than the size.
+*   **Footprint**: A 41 MB static binary (stripped, linux/amd64). Nothing else is installed, which is the property that matters at the edge more than the size.
 
 ### `fluxrig-mixer` (the orchestrator)
 *   **Role**: The centralized control plane. Contains the **Mixer**, the entity registry, and the high-resolution analytics hub.
-*   **Build**: Go with embedded C-extensions (DuckDB), which is why it is the larger of the two at 105 MB. It is not deployed to the edge.
+*   **Build**: Go with embedded C-extensions (DuckDB), which is why it is the larger of the two at 119 MB (stripped, linux/amd64). It is not deployed to the edge.
 *   **Target**: Private data centers, cloud regions, or local management hubs.
 *   **Embedded Services**: NATS JetStream (Message Bus) and DuckDB (SQL Analytics).
 
 ---
 
-## Deployment tiers
+## Deployment shapes
 
-### Standard tier (autonomous edge)
-**The Zero-Dependency Experience.** Designed for local development and single-node edge sites. The Mixer and Rack typically operate as a unified, self-contained unit.
+### Single node
+For development and for one small site. One Mixer runs the embedded NATS server (the Snake), and the Racks connect to it.
 
-*   **Architecture**: Local execution with embedded persistence (DuckDB).
-*   **Dependencies**: Zero. No external databases or sidecars are required.
-*   **Sovereignty**: All state is stored in a local, immutable write-ahead log (WAL).
+*   **Dependencies**: none. The Mixer embeds NATS JetStream and DuckDB.
+*   **State**: the registry is in JetStream key-value buckets on the Mixer disk. Each Rack keeps its Passport and its last scenario on its own disk.
+*   **Telemetry**: DuckDB and Parquet files on the Mixer disk (`observability.storage.type = "local"`).
 
-### Institutional tier (distributed infrastructure)
-**The Sovereign Network.** Designed for high-availability environments (Financial Infrastructure, Industrial Plants) requiring air-gapped operation and multi-region resilience.
+### Distributed
+For high availability and for several regions. Several Mixers share a NATS cluster that the operator runs (`snake.external`), and a write lease picks the one that writes. See [high availability](../reference/high_availability.md).
 
-*   **Topology**: Fully distributed logic. Multiple Racks connect back to a high-availability Mixer cluster via secure channels.
-*   **Persistence**: Integrates with external OLAP backends (e.g., ClickHouse for high-concurrency telemetry archival).
-*   **Isolation**: Optimized for air-gapped data centers with zero dependency on the public internet.
+*   **Topology**: Racks connect outbound, over TLS, to the NATS cluster. A Rack keeps running the flows that stay inside it while the cluster is away.
+*   **Telemetry**: one copy for all the Mixers, in an S3-compatible bucket or a NATS object store, or exported to an OpenTelemetry collector. An analytics database for large fleets (ClickHouse) is **[Roadmap]**.
+*   **Isolation**: nothing in the platform needs the public internet, so it runs in an air-gapped data center.
 
 ```mermaid
 graph LR
@@ -128,9 +128,9 @@ A guaranteed lane local to each Rack, over a NATS leaf node, is `[Roadmap]`.
 ### The hot-reload gap (current limitation)
 In the current release, hot-reload of a Scenario involves a **coordinated restart of the internal Gear pipeline**.
 
-*   **Downtime**: There is a millisecond-scale gap in signal processing while the new topology bridges and I/O gears re-bind to their ports.
-*   **Signaling**: A `ScenarioUpdate` signal on the `flux.ctrl.>` management hierarchy triggers the reload.
-*   **Roadmap (future)**: We are engineering a "Shadow Swap" mechanism to achieve **True Zero-Downtime Reload**. The new pipeline initializes in parallel. Traffic cuts over atomically.
+*   **Downtime**: Signal processing stops while the new topology connects and the I/O gears bind their ports again. The gears are stopped, not drained: see [hot-reloading](../reference/scenario.md#hot-reloading--rollbacks) for what a reload delivers and what it loses.
+*   **Signaling**: The Mixer pushes the new scenario to each Rack on `flux.rack.<rack>.scenario` (see [NATS subject topology](../reference/protocols.md#nats-subject-topology)). The push triggers the reload.
+*   **Shadow swap** `[Roadmap]`: a reload with no downtime. The new pipeline starts in parallel, and traffic moves to it in one step.
 
 ---
 
@@ -142,8 +142,8 @@ In the current release, hot-reload of a Scenario involves a **coordinated restar
 | **In-memory lane for wires inside a Rack** | Available | A flow that stays inside one Rack keeps running while the Mixer is away. |
 | **Start without the Mixer** | Available | A Rack that starts while the Mixer is away runs its saved scenario when none of its wires uses the bus, and joins the Mixer later without stopping it. |
 | **Guaranteed lane local to a Rack** | Planned | A NATS leaf node in each Rack keeps on-disk storage for the wires that ask for it while the Mixer is away. |
-| **Mixer Clustering (HA)** | Planned | Multi-node Mixer for large-scale rig management (future). |
-| **Containerization** | Planned | Distroless images for cloud-native orchestration (future). |
+| **Several Mixers (HA)** | Available | Several Mixers on a NATS cluster that the operator runs. A write lease picks the one that writes, and another takes over when it stops. See [high availability](../reference/high_availability.md). |
+| **Published container images** | Planned | Images for container platforms. The static Rack runs from a `scratch` image today, and the HA lab builds its own images. |
 
 ---
 

@@ -23,7 +23,6 @@ By "Monitoring the Mix" in parallel, enterprises can achieve risk-free migration
 | **Type** | `correlator` |
 | **Analogy** | **Side-Chain Monitor** (Differential) |
 | **Status** | Planned |
-| **Source Code** | [pkg/gears/native/correlator](https://github.com/jaab-tech/fluxrig/tree/main/pkg/gears/native/correlator) |
 | **Pairs With** | **[Sniffer](network_sniffer.md)**, **[Leveler](codec_iso8583.md)** |
 | **Port IN** | `live.in` (from Sniffer), `shadow.in` (from Shadow Sink) |
 | **Port IN Cardinality** | Multiple |

@@ -10,7 +10,7 @@ title: Design philosophy
 
 While **fluxrig** is a technical orchestration engine, its architecture follows professional audio engineering principles. Managing distributed data flows is fundamentally identical to managing high-fidelity signals. This holds in a controlled **Recording Studio**. It holds on a stadium-scale **Live Event Stage**.
 
-By adopting this nomenclature, we provide a consistent, intuitive mental model for complex distributed systems at any scale.
+These names give one consistent model for distributed systems of any size.
 
 ## Why the audio metaphor?
 
@@ -44,7 +44,7 @@ fluxrig applies these same uncompromising requirements to mission-critical busin
 When you deploy **fluxrig**, you effectively build a distributed "recording studio" for your data:
 
 -   **Modular logic (hot-swapping)**: Just as an engineer swaps a compressor pedal mid-session, you swap a **Gear**. You migrate from ISO8583 to JSON, for example, without re-architecting your entire signal chain.
--   **Zero-interference monitoring**: We "tap" the signal at the Gear level. This provides OpenTelemetry traces that mirror the data flow exactly without adding latency to the primary path.
+-   **Zero-interference monitoring**: fluxrig "taps" the signal at the Gear level. This provides OpenTelemetry traces that mirror the data flow exactly without adding latency to the primary path.
 -   **Two lanes**: A wire inside one Rack goes through memory. Nothing is stored and nothing goes to the Mixer. A wire between Racks, or one that asks for it, uses the guaranteed lane. NATS JetStream stores each message. It stores it before it tells the emitting gear that it accepted the message. A message emitted while the Rack cannot reach the bus on a guaranteed wire is not accepted. The emitting gear receives the error.
 
 ---

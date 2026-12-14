@@ -84,7 +84,8 @@ Each user allows `publish` and `subscribe` on these subjects, and sets `allow_re
 | :--- | :--- |
 | Publish | `flux.agent.hello`, `flux.agent.heartbeat`, `flux.msg.<rack>.>`, the connection events of the Rack, the telemetry subjects, and the dead letter subjects when the Rack uses them |
 | Publish | The subject of each wire that the Rack consumes, for the sync probe |
-| Publish | The JetStream API calls of the Rack: consumers on its enrollment, notification and scenario subjects, on the wires it consumes and on its telemetry handshake, and the acknowledgements on its streams |
+| Publish | The JetStream API calls of the Rack: consumers on its enrollment, notification and scenario subjects and on its telemetry handshake, and the acknowledgements on its streams |
+| Publish | For each wire that the Rack consumes from the bus: create, look up and reset the consumer of that wire, by its name only |
 | Publish | What the manifest of each gear declares: the connection events it reads, and the key-value buckets it reads, writes or creates |
 | Publish | For a gear that controls load runs: `flux.ctrl.<target>` for each of its targets, and its evidence under `<record_subject>.<rack>.>` |
 | Publish | `flux.runstats.<controller>.<rack>` for each gear of the Rack that a run controller of the scenario targets, under the name of this Rack only |

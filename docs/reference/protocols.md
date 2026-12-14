@@ -24,13 +24,13 @@ The **Snake Protocol** is the NATS transport for Racks and Mixers. The Mixer run
 
 ## NATS subject topology
 
-**fluxrig** uses a hierarchical subject space (JetStream) to segregate traffic types.
+**fluxrig** separates traffic types by subject. By default the message stream of the Mixer stores `flux.msg.>`, `flux.agent.>`, `flux.rack.>` and `flux.ctrl.>` (see `snake.stream_subjects` in [configuration](configuration.md)). Telemetry has a stream of its own.
 
-| Scope | Pattern | NATS Strategy | Role |
+| Scope | Pattern | Delivered by | Role |
 | :--- | :--- | :--- | :--- |
 | **Enrollment**| `flux.agent.>` | `Core NATS` | Handshakes, Heartbeats, and Adoption flows. |
-| **Control** | `flux.rack.>` | `WorkQueue` | Targeted scenario updates and remote commands (Shutdown, Log-Level). |
-| **Data** | `flux.msg.>` | `Stream` | High-volume `fluxMsg` traffic (The Hot Path). |
+| **Scenario** | `flux.rack.>` | JetStream consumer | Scenario updates for one Rack. |
+| **Data** | `flux.msg.>` | JetStream consumer | High-volume `fluxMsg` traffic (The Hot Path). |
 | **Telemetry**| `flux.telemetry.>` | `Stream` | System events (Audit logs, Status changes, Metrics). |
 
 ### Detailed subject structure
@@ -38,7 +38,7 @@ The **Snake Protocol** is the NATS transport for Racks and Mixers. The Mixer run
 #### Enrollment & heartbeats
 *   `flux.agent.hello`: New Racks broadcast it for initial enrollment.
 *   `flux.agent.heartbeat`: Active Racks send it as periodic status reports.
-*   `flux.agent.notify.{entity_id}`: The Mixer sends targeted commands through it (Adoption, Reconnect).
+*   `flux.agent.notify.{rack_name}.{machine_id}`: The Mixer sends one Rack its status, its passport and its commands through it (adoption, reconnect, shutdown, log level).
 
 #### Control plane
 *   `flux.rack.{rack_name}.scenario`: The Mixer pushes scenario updates to a specific Rack through it.

@@ -130,7 +130,7 @@ Internal keys follow the **Dot Notation** convention (`namespace.property`).
 
 ### Payments glossary (industry standard aliases)
 
-Coat Check, the Conductor, and the Correlator `[Roadmap]` function uniformly regardless of the underlying dialect. To ensure this, we enforce exact standard aliases in the Codec SDL.
+Coat Check, the Conductor, and the Correlator `[Roadmap]` function uniformly regardless of the underlying dialect. To make this work, the Codec SDL requires the exact standard aliases.
 
 | Alias Key | Type | Description |
 | :--- | :--- | :--- |
@@ -201,7 +201,7 @@ The Mixer keeps one record per Mixer, Rack and Snake in its registry bucket, key
 
 ## fluxMsg vs trace_id
 
-Before you read about distributed tracing concepts elsewhere, distinguish our two primary identifiers:
+Before you read about distributed tracing concepts elsewhere, distinguish the two primary identifiers of fluxrig:
 
-*   **`flux_id`**: The physical, unique pointer to the record in *our* internal data store (e.g., DuckDB, parquet). The system generates it with the **UUID v7** standard for high-speed local issuance with time-ordering.
+*   **`flux_id`**: The physical, unique pointer to the record in the internal data store of fluxrig (e.g., DuckDB, parquet). The system generates it with the **UUID v7** standard for high-speed local issuance with time-ordering.
 *   **`trace_id`**: It ties this `flux_id` to external systems outside the fluxrig boundary as a logical, distributed trace (opentelemetry/w3c).

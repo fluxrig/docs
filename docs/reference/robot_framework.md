@@ -11,7 +11,7 @@ title: Robot Framework reference
 > This integration provides a foundation. Users can use the same keywords and libraries that check the **fluxrig** platform to build their own end-to-end simulation and validation environments.
 
 > [!NOTE]
-> For the philosophy behind our testing approach, see the [Testing & Simulation Architecture](../architecture/testing_simulation.md).
+> For the reasoning behind the test approach, see the [Testing & Simulation Architecture](../architecture/testing_simulation.md).
 
 ## Integration architecture
 
