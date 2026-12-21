@@ -120,32 +120,131 @@ wires:
 
 ## Labels the diagram reads
 
-`fluxrig scenario viz` derives a topology from gears and wires. Two things it
-cannot derive are who is on the far side of a socket, and what a Rack is for. A
-scenario can say both, and nothing else reads these labels.
+`fluxrig scenario viz` and `fluxrig scenario calm` derive a topology from gears
+and wires. They cannot derive three things: where each Rack is, who is on the
+far side of a socket, and what a Rack is for. A scenario can state all three.
+The runtime ignores these labels.
+
+### Placement
+
+`meta.placement` lists the label keys that nest Racks into containers. The
+outermost level comes first. The list can have any number of levels, and the
+words are yours: `[region, zone]` for a cloud, `[site, hall]` for a data
+centre.
+
+```yaml
+meta:
+  name: payment-switch
+  version: 1.0.0
+  placement: [site, hall]
+  mixer:
+    labels: {site: north}                # the Mixer is in site north
+
+racks:
+  - name: rack-a
+    labels: {site: north, hall: h1}
+  - name: rack-b
+    labels: {hall: h1}                   # completed to site north, hall h1
+  - name: rack-lab                       # no placement labels: outside every container
+```
+
+- Without `meta.placement`, the one level is `region`.
+- A label whose key is not in `meta.placement` is an ordinary label. The
+  diagram shows it as a tag, never as a container.
+- The full path identifies a container. Hall `h1` in site `north` and hall
+  `h1` in site `south` are two halls.
+- A Rack can give a lower level and omit the levels above it. The diagram
+  completes the path from the other Racks of the scenario:
+    - If the Racks that give a site put `h1` in one site only, the Rack goes
+      in that site.
+    - If no Rack gives a site for `h1`, the hall has no site around it.
+    - If `h1` is in two or more sites, the Rack cannot be placed. The diagram
+      reports a problem that names the sites, and draws the Rack outside every
+      container.
+- `meta.mixer.labels` places the Mixer with the same keys and rules as a Rack.
+  `meta.mixer_region: east` is the short form: it sets the outermost level
+  only. If you set both, the diagram uses `meta.mixer` and reports a problem.
+
+### The far side of a socket
+
+A client whose `connect` is a server's `bind` in the same scenario is one
+socket, drawn as one line between the two gears. Across Racks, a client dials
+the Rack of the server by its name: `connect: "rack-issuer:18583"` reaches a
+server on `rack-issuer` that binds every interface (`0.0.0.0:18583` or
+`:18583`). A server that binds `127.0.0.1` is not reachable from another Rack,
+so the diagram does not match it this way. The name of the Rack has to be its
+host name on the network that the Racks share.
+
+When an I/O gear's socket leads out of the scenario, the diagram draws a box
+for the far side. Labels on the gear describe that box:
+
+```yaml
+gears:
+  - name: scheme-in
+    type: io_iso8583
+    deploy: rack-a
+    labels:
+      name: "Card scheme"                # the title of the box
+      played_by: "iso8583-tool"          # who stands in for it, if anyone
+      hall: h1                           # where the box is
+    config:
+      mode: "server"
+      bind: ":8583"
+```
+
+- `name` is the title of the box. Without it, the box shows the socket, for
+  example `External clients (:8583)`. That describes a socket, not who is on
+  it.
+- `played_by` is for test topologies. A reader who decides whether a suite
+  proves anything needs to know which participants are real and which are
+  simulated. That information belongs on the box.
+- The keys of `meta.placement` place the box, with the same rules as a Rack.
+  Without them, the box is outside every container. The diagram does not
+  place the box from the Rack of its gear: the far side can be in a different
+  place.
+- A box goes only into a container that a Rack declares. For a value that no
+  Rack uses, the diagram reports a problem and keeps the box outside. A typo
+  cannot create a new container.
+- On an I/O gear that leads out of the scenario, and on a source or a sink
+  that names its far side (below), these labels describe the far side, so the
+  diagram does not show them as tags of the gear. On every other gear they
+  are ordinary labels. A gear is always drawn in the Rack it deploys to.
+- `peer` and `peer_played_by` are the old spellings of `name` and
+  `played_by`, and a later release removes them. The diagram reads them and
+  reports a problem that names the new key. If a gear has both spellings, the
+  diagram uses the new key.
+
+### The far side of a source or a sink
+
+A gear that reads from outside without a socket, such as a `bento` input that
+polls a public API, can name what it reads with the same `name` and
+`played_by` labels. So can a gear that writes outside.
+
+```yaml
+gears:
+  - name: public-source
+    type: bento
+    deploy: rack-switch
+    labels:
+      name: "Bitcoin mempool"            # the title of the box
+      played_by: "mempool.space"         # who provides it
+```
+
+- A source, with wires out and none in, gets a line in from the box. A sink,
+  with wires in and none out, gets a line out to it.
+- A gear with wires both in and out has no single direction to its far side.
+  The diagram reports a problem and draws no box for it.
+- The diagram does not read the address from the gear's configuration, and
+  claims no protocol for the line. The labels are the only source.
+
+### What a Rack is for
 
 ```yaml
 racks:
   - name: rack-fluxrig
     labels:
       role: "the switch under test"      # becomes the Rack's description
-
-gears:
-  - name: scheme-in
-    type: io_iso8583
-    labels:
-      peer: "Card scheme"                # names the far side of the socket
-      peer_played_by: "iso8583-tool"     # who stands in for it, if anyone
-    config:
-      mode: "server"
-      bind: ":8583"
 ```
-
-Without `peer`, the diagram shows an I/O gear's counterparty as `External clients
-(:8583)`, which describes a socket rather than who is on it. `peer_played_by` is
-for test topologies. A reader deciding whether a suite proves anything needs to
-know which participants are real and which are simulated. That belongs on the
-box rather than in prose elsewhere.
 
 ### Rendering the diagram
 
@@ -184,6 +283,27 @@ stays permissive, so you can file a scenario before its Racks enroll. A scenario
 with no push targets activates into nothing, which the Mixer logs as a warning. A
 scenario with global gears and no active Rack is the exception: it waits for the
 first Rack to enroll.
+
+### [Planned] Tapping a port
+
+A gear can declare taps, one for each port that it taps. The Rack copies each message that crosses the port, from the moment the Rack applies the scenario. The Mixer stores each copy for the keep. Any port can be tapped. A gear that declares `config.ports` can be tapped on those ports and on `in` and `out`. A gear that can describe its messages (`codec_iso8583`) names their fields and masks the values that its spec marks sensitive. For any other gear, a masked record has no payload.
+
+```yaml
+gears:
+  - name: encode-request
+    type: codec_iso8583
+    deploy: rack-switch
+    taps:
+      out:                       # The port. Here, the side that carries the ISO 8583 frame.
+        keep: 24h                # Required. How long the Mixer stores each record.
+        clear: false             # Optional. Store the values that the spec marks sensitive unmasked.
+```
+
+*   **Keep**: The Mixer refuses the scenario, at import and at activation, when the keep is longer than its `tap.store.max_keep`, or when `tap.store.enabled` is off. See [`[Tap.store]`](configuration.md#planned-tapstore).
+*   **Clear**: The Mixer refuses `clear: true` unless its `tap.store.keep_clear` is on. The Rack also needs `rack.tap.allow_clear`. Without it, the Rack stores the records masked and logs a warning.
+*   **Viewers**: A tap that a viewer opens through the API on the same port joins the scenario's tap. The viewer gets live records while it watches. The Mixer keeps each record for the longer of the two keeps. A viewer cannot shorten the scenario's keep or close its tap: its close ends only its own part.
+*   **Cost**: With nobody watching, the Rack publishes one copy of each message, to store. The tap shares the rate cap `rack.tap.max_rate` with its viewers. Over the cap, the Rack drops copies and gives the count in the next record.
+*   **End**: A new version of the scenario that does not declare the tap closes it, unless a viewer still has it open.
 
 ## Pipe configuration
 

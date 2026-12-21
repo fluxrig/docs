@@ -138,8 +138,10 @@ is going in and coming out: `flux.gear.messages_in` and
 than reading any log.
 
 Beside them, watch `flux.gear.errors` and `flux.gear.processing_time_ms` on every
-gear. I/O gears add `flux.port.bytes_in`, `flux.port.bytes_out`,
-`flux.port.messages_in`, `flux.port.messages_out`,
+gear. Each port counts `flux.port.messages_in` or `flux.port.messages_out`, and
+each wire counts `flux.wire.messages_received` and `flux.wire.errors`: they show
+which output of a gear carries the traffic and which wire fails. I/O gears add
+`flux.port.bytes_in`, `flux.port.bytes_out`,
 `flux.port.connections_active` and `flux.port.connections_total`. The bus reports `flux.bus.publish_count` and
 `flux.bus.publish_errors`. The ISO 8583 codec adds
 `flux.codec.iso8583.fields_count` and, when validation is on,

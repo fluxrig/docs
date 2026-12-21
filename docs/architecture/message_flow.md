@@ -122,6 +122,7 @@ Beyond business data, **fluxrig** sends commands to gears on the `flux.ctrl.>` s
 | :--- | :--- | :--- |
 | **Gear command** | `flux.ctrl.<gear>` | A command for one gear. The [ISO 8583 I/O gear](../reference/gears/io_iso8583.md) closes a connection on `conn.close`. The Mixer API sends `sim.start`, `sim.stop`, `sim.rate` and `sim.reset` to the gear that runs a simulation. The observer gear starts and stops a run on `sim.start` and `sim.stop`. |
 | **Link state** | `flux.ctrl.link.<gear>` | An I/O gear announces `conn.up` and `conn.down` for its connections. A routing gear uses them to choose a live link. |
+| **Gear control** | `flux.gearctl.<rack>` | The Mixer API asks a Rack to list its gears, to pause, resume or restart one, or to inject a message into one of its input ports. The Rack answers on the same request. |
 | **Scenario update** | `flux.rack.<rack>.scenario` | The Mixer pushes a new scenario to a Rack. This starts the [hot reload](deployment.md#operational-lifecycle-hot-reload). |
 
 ### Delivery

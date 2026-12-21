@@ -80,7 +80,7 @@ The same rig shows whether an integration is right before it carries money.
 **Replace the counterparty.** The
 [ISO 8583 utility](../reference/tools/iso8583_tool.md) generates load or echoes
 it, so a scenario runs against a simulated scheme or host. A scenario records
-which participants it simulates (`peer_played_by`). The generated topology
+which participants it simulates (`played_by`). The generated topology
 shows it. A reader deciding whether a suite proves anything can see which
 side was real.
 

@@ -81,8 +81,7 @@ The **Mixer** is **139 MB**, and **124 MB** with `-tags nobento`, built the same
 
 ## Scenario visualization & management UI
 *   **Topology model & viewer**: [LikeC4](https://likec4.dev/) (mit) - architecture-as-code model with interactive drill-down diagrams. The CLI generates a model from any scenario (`fluxrig scenario viz`). Viewing uses the likec4 toolchain at development time, never in the shipped binaries.
-*   **Console framework** `[Roadmap]`: [React](https://react.dev/) (mit) + [Vite](https://vite.dev/) (mit) - the operation console builds on `@likec4/diagram`. It renders via [React flow](https://reactflow.dev/) (mit). It ships embedded inside the Mixer binary (no external toolchain at runtime).
-*   **Code editor** `[Roadmap]`: [Monaco editor](https://microsoft.github.io/monaco-editor/) (mit) - embedded for editing specs and scenarios with server-side validation.
+*   **fluxrig Studio**: [React](https://react.dev/) (mit) with [React Router](https://reactrouter.com/) (mit), built with [Vite](https://vite.dev/) (mit) and styled with [Tailwind CSS](https://tailwindcss.com/) (mit) and [daisyUI](https://daisyui.com/) (mit). The topology is drawn by the diagram of [FINOS CALM](https://github.com/finos/architecture-as-code) (apache-2.0) and placed by [elkjs](https://github.com/kieler/elkjs) (epl-2.0). Charts use [uPlot](https://github.com/leeoniya/uPlot) (mit). The scenario editor and the diff use [CodeMirror](https://codemirror.net/) (mit). The build is embedded in the Mixer of fluxrig-ent: no external toolchain at runtime. See [fluxrig Studio](/docs/enterprise/studio).
 
 ## AI & analytics (local) (future / research)
 *   **Inference engine**: [ONNX Runtime](https://onnxruntime.ai/) / [llama.cpp](https://github.com/ggerganov/llama.cpp) - for running AI models locally within the container.

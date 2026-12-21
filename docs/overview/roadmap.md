@@ -60,7 +60,8 @@ This roadmap outlines the strategic direction for **fluxrig**. It defines the jo
 
 | Version | Status | Goal | Description |
 | :--- | :--- | :--- | :--- |
-| Future | Planned | Global Management | fluxrig Studio (Visual Builder), Remote Fleet Management (OTA), and HSM/KMS security integration. |
+| v0.19.x | Delivered | fluxrig Studio | The web interface of a deployment, in fluxrig-ent: the topology with its live state, the traffic read by its spec, the scenarios with their versions and checks, the load runs and their sealed results, the logs and the audit trail. |
+| Future | Planned | Global Management | A visual scenario builder in fluxrig Studio, Remote Fleet Management (OTA), and HSM/KMS security integration. |
 | Future | Planned | Durable Workflows | Integration with Temporal for long-running business processes. |
 
 ## Phase 6: autonomous engineering

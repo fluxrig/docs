@@ -244,6 +244,18 @@ fluxrig scenario run visa-cert:v2.1.0 --target https://my-rack:8583
 ### Audit trail
 `fluxrig record query`, `export`, `verify`, `write` and `keygen` read, verify and write the Mixer's audit trail through the API. See the [audit trail reference](audit_trail.md#commands).
 
+### [Planned] Stored tap records
+`fluxrig taps storage` and `fluxrig taps purge` read and remove the records that the Mixer keeps for a tap opened with a keep. See [`[Tap.store]`](configuration.md#planned-tapstore).
+
+| Command | Description |
+|---------|-------------|
+| `fluxrig taps storage` | Show the stored records by Rack, gear and port: the records that have not expired, the files, their size, the oldest and the newest record. |
+| `fluxrig taps purge --rack <rack> [--gear <gear> [--port <port>]]` | Remove the stored records of a Rack, of one of its gears, or of one port of a gear. `--port` needs `--gear`. |
+| `fluxrig taps purge --before <time>` | Remove the stored records seen before an RFC 3339 time. It can go with `--rack`, `--gear` and `--port`. |
+| `fluxrig taps purge --all` | Remove every stored record. A purge with no `--rack` and no `--before` needs it. |
+
+Both commands take `--api-url` and `--api-token`. The Mixer that holds the write lease does the purge. A Mixer without the lease forwards it. The audit trail records each purge.
+
 ### Telemetry queries
 
 | Command | Description |
@@ -267,7 +279,7 @@ fluxrig scenario run visa-cert:v2.1.0 --target https://my-rack:8583
 - `--limit` - Max records (default: 50)
 - `--since` - Start time (e.g., `1h`)
 - `--until` - End time (ISO timestamp)
-- `--min-level` - Filter by level (TRACE, DEBUG, INFO, WARN, ERROR)
+- `--min-level` - Minimum level: shows this level and every level above it (TRACE, DEBUG, INFO, WARN, ERROR)
 - `--entity` - Filter by entity name
 
 **Metrics flags**:

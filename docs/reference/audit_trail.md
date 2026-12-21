@@ -25,7 +25,48 @@ A seal holds at most `record.seal_max_entries` entries and `record.seal_max_byte
 
 Every read and write of the trail through the API is itself recorded. A query, an export, a verification or a write records an `access` event with its actor and its filter or subject before it runs, and a second event with its result. The Mixer refuses the operation when it cannot record the first event.
 
-With `record.emit_control_plane` (required when the trail is on), the Mixer also records each control-plane change it makes: scenario import and activation, Rack approval and removal, and spec import.
+With `record.emit_control_plane` (required when the trail is on), the Mixer also records each control-plane change it makes. The action of the record names the change:
+
+| Change | Action |
+|:--|:--|
+| A scenario is uploaded, imported or activated | `scenario.upload`, `scenario.import`, `scenario.activate` |
+| A Rack is approved, suspended, activated or removed, its log level is set, or it is shut down | `rack.approve`, `rack.suspend`, `rack.activate`, `rack.remove`, `rack.log-level`, `rack.shutdown` |
+| A gear of a Rack is paused, resumed or restarted, or a message is injected into one of its ports | `rack.gear.pause`, `rack.gear.resume`, `rack.gear.restart`, `rack.gear.inject` |
+| A version of a scenario or a spec is retired or restored | `scenario.retire`, `scenario.restore`, `spec.retire`, `spec.restore` |
+| A spec is imported | `spec.import` |
+| A Wasm module is imported, or a Wasm signing key is trusted or revoked | `wasm.import`, `wasm.key.trust`, `wasm.key.revoke` |
+| A tap is opened or closed on a port of a gear of a Rack | `rack.tap.open`, `rack.tap.close` |
+| A gear acknowledges a start, stop, rate change or reset of a load run | `sim.start`, `sim.stop`, `sim.rate`, `sim.reset` |
+
+A change that fails is not recorded. Five cases need a note:
+
+- An activation that no Rack receives yet is active. It is recorded with the outcome `pending_delivery`.
+- A tap that is opened again while it is open only renews it. The renewal is not recorded again.
+- A load-run command that no gear acknowledges changes nothing. It is not recorded.
+- A gear action and an injection are recorded before they are sent, and again with their outcome. An injection records the size and the SHA-256 of its payload, not the payload.
+- A viewer that leaves a tap that another viewer still holds does not close it. Only the close that ends the tap is recorded.
+
+### Sign-in and browser sessions
+
+A browser session starts with `POST /api/v1/session` and the API token. The Mixer records each sign-in, sign-out and refusal as an `access` event with the object `api`:
+
+| Event | Action | Outcome |
+|:--|:--|:--|
+| A session starts | `session.create` | `ok` |
+| A sign-in with a wrong token | `session.create` | `refused`, reason `wrong token` |
+| The first sign-in refused by a sign-in limit in a window | `session.create` | `refused`, attribute `limit` (`global` or `address`) |
+| The count of those refusals, after the window | `session.create` | `refused`, attributes `limit` and `refused` (the count) |
+| A session ends | `session.end` | `ok` |
+| A write with the session cookie and without the header `X-Fluxrig-Console` | `session.write` | `refused` |
+
+A refusal past a limit is not recorded one by one: one record marks the start of the refusals, and one record gives their count. See `api.signin_limit` in the [configuration](configuration.md).
+
+Every record of a request made in a browser session carries two attributes:
+
+- `auth` is `session`.
+- `session` is a short reference of the session. It is the same for every record of one session, and it does not let a reader rebuild the session cookie.
+
+A session made from the API token has the actor `api`, as the token does. Two people who sign in with the same token have the same actor and different `session` values. Search for the records of one session with `--attr session=<reference>`.
 
 ## What a seal proves, and what it does not
 

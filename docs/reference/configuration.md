@@ -49,9 +49,11 @@ The Mixer also refuses to start on these values:
 * `snake.replicas` below 1, or above 1 without `snake.external`.
 * `snake.external` without `snake.url`, or without `registry.lease_enabled`.
 * `snake.form_timeout` that is not a positive duration.
+* `snake.start_timeout` that is not a positive duration.
 * `registry.spec_max_size` below 1 or above 2147483647.
+* `registry.session_bucket` that is empty or has the name of `registry.bucket` or `registry.liveness_bucket`. With `registry.lease_enabled`, also the name of `registry.lease_bucket` or `registry.spec_bucket`.
 * With `registry.lease_enabled`: `registry.lease_renew` that is more than half of `registry.lease_ttl`, or a `registry.lease_bucket` or `registry.spec_bucket` that is empty or has the name of another registry bucket.
-* `observability.storage.type` that is not `local`, `s3`, `nats` or `otlp`. The types `s3`, `nats` and `otlp` also need `registry.lease_enabled`, the settings that their type requires, and a positive `observability.storage.batch_interval` and `observability.storage.commit_timeout`.
+* `observability.storage.type` that is not `local`, `s3`, `nats` or `otlp`. The types `s3`, `nats` and `otlp` also need `registry.lease_enabled`, the settings that their type requires, and a positive `observability.storage.batch_interval`, `observability.storage.commit_timeout` and `observability.storage.compact_interval`.
 
 ## Secret management
 The configuration file is plain text. Keep secrets out of it where you can:
@@ -82,6 +84,7 @@ Shared logging content.
 | `compress` | `bool` | `true` | Compress rotated log files (gzip). |
 | `trace` | `bool` | `false` | Hard-override to enable trace level. |
 | `debug` | `bool` | `false` | Hard-override to enable debug level. |
+| `error_grace` | `string` | `"30s"` | How long an error is logged as a warning while the process settles: after it starts, after a connection it depends on comes back (the bus, or a TCP client gear), and while it stops. The line keeps its cause and adds `settling=true`. A failure that lasts longer is an error. `"0s"` turns this off. |
 
 **Throttling settings**
 
@@ -107,6 +110,7 @@ Rack-specific settings.
 | Field | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `name_prefix` | `string` | `"node-"` | **Ephemeral Prefix**. Used if `base.name` is empty. |
+| `kind` | `string` | `""` | **Node Kind**. Empty for a Rack. `robot-runner` enrolls a node that runs test suites: the Mixer approves it like a Rack and never sends it a scenario. The node starts only if its binary has code for the kind. The Mixer keeps the kind of the first enrollment. |
 | `ip` | `string` | `""` | **Manual IP Override**. If empty, the Rack autodetects its local primary IP via `netutil`. |
 | `max_hops` | `int` | `64` | **Max Routing Hops**. Prevents infinite loops. |
 | `max_payload_size`| `int` | `2097152` | **Max Payload Size (Bytes)**. Default: 2MB. |
@@ -127,6 +131,18 @@ Rack-specific settings.
 | `outbox_backpressure_timeout` | `string` | `"1s"` | With `subject` order, how long a live emission waits for older parked messages on its subject to drain while the bus is up. Then it goes to the bus, or parks behind them if the wait ends first. The wait slows the gear to the drain's pace, so the outbox does not fill and drop messages. With the bus down, nothing waits. `"0s"` turns the wait off. |
 | `cleanup_timeout` | `string` | `"2s"` | Grace given to release resources after draining. |
 | `bootstrap_secret` | `string` | `"fluxrig"` | Shared secret this Rack presents on its very first Hello, before it has a Passport of its own. Must match the Mixer's `enrollment.bootstrap_secret`. Once enrolled, the Rack presents its own per-Rack secret instead; this only matters for that first contact. |
+
+#### `[Rack.tap]`
+Bounds of the taps of this Rack. A tap copies the messages that cross one port of a gear to the Mixer while somebody watches them, for example in the traffic view of [fluxrig Studio](/docs/enterprise/studio). Any port of any gear can be tapped. A gear that can describe its messages (`codec_iso8583`) names their fields and masks the values that its spec marks sensitive. For any other gear, the record has the message ID, its trace, the gears it crossed and its metadata. It has the payload only when the tap is clear. [Planned] A scenario can also tap a port for as long as the scenario runs: see [Tapping a port](scenario.md#planned-tapping-a-port).
+
+| Field | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `allow_clear` | `bool` | `false` | Lets a tap carry values that are not masked, every payload and every raw frame. The Mixer can ask for a clear tap, but only this setting allows it. Every write session of the Mixer can ask for a clear tap, and there are no roles yet: turn it on only on a Rack that handles synthetic data. A read session gets masked records only. |
+| `max_ttl` | `string` | `"10m"` | Longest time to live of a tap. A tap that nobody renews stops. |
+| `max_rate` | `int` | `200` | Records one tap publishes per second. Over it, the Rack drops records and gives the count in the next record. |
+| `max_record_bytes` | `int` | `65536` | Largest record. A bigger record loses the CBOR bytes of its fluxMSG first, then its raw frame, then its fluxMSG, then its fields, its payload and its metadata. |
+| `pair_ttl` | `string` | `"60s"` | How long a tapped request waits for its reply. The Rack pairs them by the spec's correlation fields and measures the round trip. |
+| `max_pending` | `int` | `10000` | Tapped requests that wait for a reply at once. |
 
 #### `[Store]`
 Data storage settings.
@@ -187,7 +203,7 @@ Configuration for the underlying transport bus.
 | `telemetry.service_name` | `string` | `"flux.rack"` | Service name reported on every span, metric and log. |
 | `telemetry.base_subject` | `string` | `"flux.telemetry"` | Bus subject prefix telemetry batches are published on. |
 | `telemetry.batch_interval` | `string` | `"5s"` | How often a batch is flushed to the Mixer. On the Mixer it is also how often telemetry is flushed to persistent storage. |
-| `telemetry.max_batch_size` | `int` | `512` | Records per batch before it is flushed early. |
+| `telemetry.max_batch_size` | `int` | `512` | Records per batch before it is flushed early. Also the most metric points in one message: a Rack sends each metrics export as one or more messages of this size. |
 | `telemetry.stream_name` | `string` | `"flux-telemetry"` | Name of the JetStream stream that holds the telemetry batches. |
 | `telemetry.disabled` | `bool` | `false` | Turns telemetry off. Also settable with `FLUXRIG_DISABLE_TELEMETRY`. |
 | `telemetry.metrics.host_enabled` | `bool` | `false` | Collect host metrics (CPU, memory, disk, network). |
@@ -230,6 +246,7 @@ Shared logging content.
 | `level` | `string` | `"info"` | Verbosity: `debug`, `info`, `warn`, `error`. |
 | `filename` | `string` | `"logs/mixer.log"` | Path to log file. |
 | `max_backups` | `int` | `7` | Max number of old log files to keep. |
+| `error_grace` | `string` | `"30s"` | How long an error is logged as a warning while the process settles: after it starts, after a connection it depends on comes back (the bus, or a TCP client gear), and while it stops. The line keeps its cause and adds `settling=true`. A failure that lasts longer is an error. `"0s"` turns this off. |
 
 #### `[Mixer]`
 General Mixer settings.
@@ -240,7 +257,7 @@ General Mixer settings.
 | `max_payload_size`| `int` | `2097152` | **Global Max Payload (Bytes)**. |
 | `startup_scenario` | `string` | `""` | Scenario reference to load on startup. |
 | `scenario_wait_timeout` | `string` | `"15s"` | Time to wait for Racks to converge when activating a scenario. |
-| `forward_timeout` | `string` | `"5s"` | With `registry.lease_enabled`, how long a Mixer that does not hold the lease waits for the holder to answer a control write that it forwards. It also bounds the read of the lease for `/health`. Set it to cover a round trip between the sites plus the write of the holder. |
+| `forward_timeout` | `string` | `"5s"` | With `registry.lease_enabled`, how long a Mixer that does not hold the lease waits for the holder to answer a control write that it forwards. It also bounds the read of the lease for `/health`, and each read and write of a browser session in `registry.session_bucket`. Set it to cover a round trip between the sites plus the write of the holder. |
 | `follow_interval` | `string` | `"5s"` | With `registry.lease_enabled`, how often a Mixer that does not hold the lease reads the active-scenario pointer. When the pointer changed, the Mixer loads the new scenario. |
 | `wire_consumer_prune_interval` | `string` | `"1m"` | How often the Mixer deletes the consumers of Rack wires that the active scenario no longer reads. With `registry.lease_enabled`, only the Mixer that holds the lease does it. A consumer that a Rack still reads stays. `0s` turns it off: such a consumer then stays until its `snake.wire_consumer_inactive_threshold`. |
 | `queue_group` | `string` | `"fluxrig-mixers"` | With `registry.lease_enabled`, the durable queue group that the Mixers use for the Hello and heartbeat subjects, so one Mixer handles each message. The consumers have the name of the group and the subject, and stay when a Mixer stops. Empty makes every Mixer handle every message. Without the lease it has no effect. |
@@ -270,7 +287,7 @@ Where the Mixer keeps Rack records, the name index, scenario files and the activ
 | :--- | :--- | :--- | :--- |
 | `bucket` | `string` | `"fluxrig_registry"` | Key-value bucket for records, names, scenario files and the active pointer. |
 | `liveness_bucket` | `string` | `"fluxrig_liveness"` | Key-value bucket for presence. Must differ from `bucket`. |
-| `replicas` | `int` | `1` | Replica count of the registry, liveness, lease and spec buckets. At least 1. It does not follow `snake.replicas`: set both. With `snake.external`, the Mixer logs a warning when it is lower than `snake.replicas`. |
+| `replicas` | `int` | `1` | Replica count of the registry, liveness, lease, spec and session buckets. At least 1. It does not follow `snake.replicas`: set both. With `snake.external`, the Mixer logs a warning when it is lower than `snake.replicas`. |
 | `max_value_size` | `int` | `1048576` | Largest record in bytes, headers included. It bounds a scenario file: a larger one is refused on import. |
 | `liveness_ttl` | `string` | `"90s"` | How long after its last heartbeat a Rack still counts as online. Three heartbeat intervals by default. |
 | `write_retries` | `int` | `3` | How many times a registry write that met a concurrent one is read again and retried before it fails. `0` fails on the first conflict. |
@@ -282,6 +299,7 @@ Where the Mixer keeps Rack records, the name index, scenario files and the activ
 | `lease_renew` | `string` | `"10s"` | How often the holder renews the lease. At most half of `lease_ttl`. |
 | `spec_bucket` | `string` | `"fluxrig_specs"` | With `lease_enabled`, the key-value bucket of the spec store that the Mixers share. Must differ from `bucket`, `liveness_bucket` and `lease_bucket`. The first Mixer of the cluster that holds the lease copies its local spec store into the bucket, one time. Then the Mixers do not use their local spec stores. |
 | `spec_max_size` | `int` | `1048576` | Largest spec in the shared spec store, in bytes. A larger spec answers 413. Must not be more than the max payload of the NATS server. |
+| `session_bucket` | `string` | `"fluxrig_sessions"` | Key-value bucket of the browser sessions (see `api.session_ttl`). Every Mixer on the same NATS reads the sessions from it. Thus a session started on one Mixer is accepted by the others, a sign-out on one Mixer ends the session on all of them, and a session continues after a restart of the Mixer. The bucket keeps a hash of each session id, not the id. Its max age is `api.session_ttl`. Must differ from the other registry buckets. |
 
 #### `[Ingest]` (Mixer)
 Telemetry ingestion buffering and flushing. Neither field is read today: the Mixer flushes telemetry to persistent storage every `telemetry.batch_interval` (default `5s`).
@@ -304,7 +322,31 @@ Mixer REST API settings.
 | `tls_key_file` | `string` | `""` | Server private key. |
 | `auth_token` | `string` | `""` | Bearer token required as `Authorization: Bearer <token>` on every route but `/api/v1/health`. A browser session started with it (see `session_ttl`) is accepted in its place. The Mixer refuses to start with this unset unless `auth_disabled_dangerously` is set. |
 | `auth_disabled_dangerously` | `bool` | `false` | Starts the Mixer with no API authentication. The explicit, named opt-out for a deployment with no `auth_token` configured; logs a warning on every start. |
-| `session_ttl` | `string` | `"8h"` | How long a browser session lasts. `POST /api/v1/session` with the token starts one: a cookie that is HttpOnly and SameSite=Strict, so a browser can use the API without keeping the token. A write made with the cookie must also send the header `X-Fluxrig-Console: 1`. A session lives on the Mixer that started it. |
+| `session_ttl` | `string` | `"8h"` | How long a browser session lasts. `POST /api/v1/session` with the token starts one: a cookie that is HttpOnly and SameSite=Strict, so a browser can use the API without keeping the token. A write made with the cookie must also send the header `X-Fluxrig-Console: 1`. The session is kept in `registry.session_bucket`, so every Mixer on the same NATS accepts it. Set the same value on every Mixer: it is the max age of that bucket. |
+| `max_read_sessions` | `int` | `0` | Most read sessions that live at once, over every Mixer that shares `registry.session_bucket`. A sign-in past it is refused with 503 until a session ends. Two sign-ins at the same moment can pass it by one. Sessions of the API token are not counted. `0` sets no cap. See [Read sessions](#read-sessions). |
+| `read_session_max_requests` | `int` | `0` | Most requests that one read session has open at once on a Mixer, event streams included. A request past it is refused with 429. `0` sets no cap. |
+| `session_cookie_secure` | `string` | `"auto"` | When the session cookie carries the `Secure` flag. `auto` sets it when the Mixer itself serves TLS. `always` sets it on every session cookie: use it when a proxy in front of the Mixer ends TLS and reaches the Mixer over plain HTTP. Any other value refuses the start. |
+| `signin_limit` | `int` | `60` | Most sign-in attempts of `POST /api/v1/session` in one `signin_limit_interval`, from all addresses together. Every attempt counts, with a right token or a wrong one. An attempt past it gets 429 with `Retry-After`, and its token is not checked. The count is in the memory of each Mixer: a cluster of three Mixers takes three times as many. `0` sets no limit. |
+| `signin_limit_per_address` | `int` | `10` | Most sign-in attempts from one address in one `signin_limit_interval`. Behind a proxy, every attempt comes from the address of the proxy unless `client_address_header` is set. `0` sets no limit. |
+| `signin_limit_interval` | `string` | `"1m"` | The window that the two sign-in limits count in. |
+| `client_address_header` | `string` | `""` | A request header that carries the address of the client, such as `X-Forwarded-For`, for the sign-in limit per address. The first address in the header is used. Set it only when a proxy in front of the Mixer sets that header on every request: a client can send any header. Empty uses the address of the connection. |
+| `tap_timeout` | `string` | `"2s"` | How long a tap request waits for the Rack to answer. A Rack that does not answer in time gives 504. |
+| `tap_ttl` | `string` | `"2m"` | Time to live of a tap when the request gives none. The Rack caps it at its `rack.tap.max_ttl`. |
+
+#### [Planned] `[Tap.store]`
+Stored tap records. A tap can ask for a `keep`, a duration such as `"2h"`. The Rack then sends a second copy of each record, and the Mixer keeps that copy for the keep. A renewal without a `keep` does not change it, and a `keep` of `"0s"` stops it. The Mixer that holds the write lease writes the copies as Parquet files under `<store.dir>/taps`, in one directory for each Rack, gear, port and hour. The telemetry retention does not remove them: each record expires by its own keep.
+
+| Field | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `enabled` | `bool` | `true` | Lets a tap ask for its records to be kept. Off, a tap with a keep gets 403 with the code `keep_not_allowed`, and the Mixer makes no stream. |
+| `stream` | `string` | `"flux-tap-records"` | The stream that holds the copies until the Mixer writes them. |
+| `max_keep` | `string` | `"24h"` | Longest keep. The Mixer caps a longer keep at this value. It is also the max age of the stream: a copy that no Mixer wrote in that time is lost. |
+| `keep_clear` | `bool` | `false` | Keeps the records of a clear tap clear. Off, the Rack masks the copy it sends to keep, and the Mixer stores the records as a read session sees them. |
+| `max_rows` | `int` | `1000000` | Records kept for each Rack. Past it, the Mixer removes the oldest files of that Rack first. |
+| `max_bytes` | `int` | `1073741824` | Largest size of the stream on disk, in bytes. |
+| `batch_interval` | `string` | `"5s"` | How often the Mixer writes the copies it read. The Mixer confirms a batch to the stream only after it writes the files of the batch. A Mixer that stops loses no copies: the next lease holder writes the batch again. |
+| `sweep_interval` | `string` | `"1m"` | How often the Mixer removes the files whose records all expired, and the oldest files of a Rack over `max_rows`. |
+| `max_page` | `int` | `1000` | Most records that one read of `GET /api/v1/taps/records` returns. |
 
 #### `[Wasm]` (Mixer)
 Where signed Wasm gears and the keys that verify them are kept.
@@ -332,6 +374,7 @@ NATS (JetStream) settings: the embedded server, or with `external` the NATS clus
 | `external` | `bool` | `false` | The Mixer starts no embedded server and uses the NATS cluster at `url`. Several Mixers on one cluster give high availability. Needs `registry.lease_enabled`. The Mixer verifies the host of the URL in the server certificate, not `domain`. At start it needs NATS 2.15.0 or later, JetStream for its account and, when `replicas` is more than 1, a cluster: if one of these is missing, the start fails. |
 | `replicas` | `int` | `1` | Copies of each stream and bucket that the Mixer provisions. The registry buckets take `registry.replicas`. More than 1 needs `external`. With `external`, the Mixer logs a warning below 3. |
 | `form_timeout` | `string` | `"2m"` | With `external`, how long the Mixer tries again while the NATS does not answer, a stream cannot be placed or a bucket cannot be created. Then the start fails. Must be a positive duration. |
+| `start_timeout` | `string` | `"2m"` | Without `external`, how long the Mixer waits for its embedded NATS to open its store and take connections. After an unclean stop the server rebuilds the index of each stream, which takes longer as the store grows. A store that cannot be opened fails the start at once. Must be a positive duration. |
 | `client_cert_file` | `string` | `""` | Certificate that the Mixer presents to a NATS server that asks for a client certificate. Set it together with `client_key_file`, or set neither. |
 | `client_key_file` | `string` | `""` | Private key of `client_cert_file`. |
 | `credentials_file` | `string` | `""` | NATS credentials file: the NATS user of this Mixer, with the permissions that the operator gave it. |
@@ -458,10 +501,14 @@ Where the Mixer keeps the telemetry of the Racks.
 | `type` | `string` | `"local"` | `local`, `s3`, `nats` or `otlp`. `local` keeps the telemetry on the disk of each Mixer, as the [embedded tier](#embedded-tier-configuration) describes. With several Mixers, each one then has its own copy, which does not have what arrived while that Mixer was down, and the Mixer logs a warning. `s3`, `nats` and `otlp` need `registry.lease_enabled`. |
 | `batch_interval` | `string` | `"15s"` | With `s3`, `nats` or `otlp`, how often the lease holder commits a batch: one file of each kind to `s3` or `nats`, or one export to `otlp`. The other Mixers see the telemetry up to the last batch. |
 | `commit_timeout` | `string` | `"30s"` | With `s3`, `nats` or `otlp`, the longest time for one upload or export of a batch. A batch that fails is tried again. |
+| `compact` | `bool` | `false` | With `s3` or `nats`, the lease holder merges the files of each settled hour into one file of each kind. Turn it on only after every Mixer runs a release that reads merged files: an earlier one reads the records of a merged hour twice. |
+| `compact_interval` | `string` | `"10m"` | How often the lease holder looks for settled hours to merge. |
 
 With `s3`, `nats` and `otlp`, the lease holder is the only Mixer that reads the telemetry stream. It confirms a batch only when the store has it, so a new holder continues from the last confirmed batch. Every Mixer keeps the live metrics of each Rack.
 
 With `s3` and `nats`, a batch that is committed again replaces its own files, so the store does not keep a record two times. Every Mixer answers telemetry queries: it gets the files that a query needs into `store.dir/telemetry`, under the same retention as local files. The holder removes the shared files that are older than the retention.
+
+With `compact` on, the holder merges the files of an hour when the hour ended more than two hours ago and the telemetry stream confirmed all of its batches. The name of a merged file gives the range of batches it holds, and no Mixer reads a batch file in that range. A merge that stops before it removes the batch files does not make a Mixer read a record twice.
 
 With `otlp`, the Mixers keep no telemetry, and the telemetry queries of the API answer 501. When a holder stops after the collector got a batch and before the stream got the confirmation, the next holder sends that batch again: that one batch can arrive two times.
 
@@ -657,7 +704,7 @@ fluxrig logs --entity rack-nyc-01 --limit 100
 
 | Flag | Type | Description |
 |------|------|-------------|
-| `--min-level` | `string` | Minimum log level: `debug`, `info`, `warn`, `error`. |
+| `--min-level` | `string` | Minimum log level: `trace`, `debug`, `info`, `warn`, `error`. Shows this level and every level above it. |
 | `--since` | `duration` | Time window (e.g., `1h`, `24h`) or ISO timestamp. |
 | `--until` | `string` | End time (ISO timestamp). |
 | `--entity` | `string` | Filter by Entity Name. |
@@ -693,6 +740,20 @@ The Mixer exposes telemetry query endpoints via a REST API.
 
 > [!NOTE]
 > **Every route here requires authentication.** Send `Authorization: Bearer <api.auth_token>`. The Mixer refuses to start with no token configured, unless `api.auth_disabled_dangerously` is set explicitly (not recommended). The one exception is `/api/v1/health`, which stays open with no token.
+
+### Read sessions
+
+A browser session has a scope, `read` or `write`. `GET /api/v1/session` gives it. A session started with the API token writes, and reaches every route.
+
+A read session is started by an extension of the Mixer, for a person that the extension has signed in. It reaches only the routes that read the state of the system:
+
+- the topology, the scenarios and their versions, the specs and their reference;
+- the Racks, the gear catalog, the logs and the metrics;
+- the entity, log and store counts, and `/api/v1/health`.
+
+Every other route answers 403 to a read session, whatever the method: every write, the taps, the audit trail, the configuration of the Mixer, and the Wasm catalog and keys. A route that a later release adds is closed to a read session until that release opens it.
+
+The audit trail names the person of a read session as the actor of what the session does. No log line, metric or response of the API carries that name. `api.max_read_sessions` and `api.read_session_max_requests` bound what read sessions take from the Mixer.
 
 ### Logs API
 

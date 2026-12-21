@@ -120,7 +120,7 @@ principle rather than a list, so that it stays legible as the product grows.
 
 *   **Foundation (Apache 2.0)**: It includes the core engine (`fluxrig`, `Rack`, `Mixer`) and every Gear that the project published in the [open repository](https://github.com/jaab-tech/fluxrig). The commitment is directional: **what the project published under Apache 2.0 stays under Apache 2.0**, in that version and in the ones that follow. The project never withdraws, relicenses, or moves anything already open behind a paywall later.
 *   **Commercial**: Capability beyond that set. It includes:
-    - Operational surfaces such as a visual console, role-based access control and an audit console over the log and registry data (the log persistence itself is in the open engine; the surface over it is here).
+    - Operational surfaces such as [fluxrig Studio](/docs/enterprise/studio), the web interface over the topology, the audit trail and the logs, and role-based access control (the log persistence itself is in the open engine; the surface over it is here).
     - Long-term analytics.
     - Development and certification tooling.
     - Specialised or licensed protocol dialects.

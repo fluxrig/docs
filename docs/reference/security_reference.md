@@ -182,6 +182,17 @@ The Mixer REST API is secured by one shared bearer token, `api.auth_token`, requ
 
 This is the same token for every caller: the `fluxrig admin`, `fluxrig configuration`, `fluxrig logs`, `fluxrig metrics`, `fluxrig racks`, `fluxrig topology`, and `fluxrig scenario --api` commands all send it via `--api-token` (or `FLUXRIG_API_TOKEN`). There is no separate mTLS path for the CLI, and the token is not a JWT: it is an opaque, operator-chosen secret.
 
+### Browser sessions
+
+A browser does not keep the token. It sends the token once to `POST /api/v1/session`, and the Mixer answers with the cookie `fluxrig_session` (`HttpOnly`, `SameSite=Strict`), which lasts `api.session_ttl` (default 8 hours). The Mixers of one bus share the sessions in `registry.session_bucket`, which keeps a hash of each session id, not the id.
+
+- **Secure flag.** `api.session_cookie_secure = "auto"` sets it when the Mixer serves TLS. Set `always` when a proxy ends TLS in front of the Mixer.
+- **Cross-site writes.** A request that changes something and carries the cookie must send `X-Fluxrig-Console: 1`. A page of another site cannot send that header without a CORS preflight that the Mixer does not grant.
+- **Sign-in limit.** `api.signin_limit` (60) and `api.signin_limit_per_address` (10) cap the attempts in each `api.signin_limit_interval` (1 minute). Every attempt counts, also with the right token. An attempt past a limit gets 429 with `Retry-After`, and its token is not checked. Each Mixer counts its own attempts, so a cluster of three Mixers takes three times as many. Behind a proxy, `api.client_address_header` names the header that carries the address of the client.
+- **Read sessions.** A session has a scope, `read` or `write`. A session made from the token writes. Only an extension starts a read session, and the engine alone has no route that starts one.
+
+The [audit trail](audit_trail.md#sign-in-and-browser-sessions) records the sign-ins, the refusals and the session of each request.
+
 TLS also protects the Snake transport between a Rack and the bus (see [Transport: Snake protocol](#transport-snake-protocol) above), which is a different connection from the REST API this section covers.
 
 ### Certificate rotation
