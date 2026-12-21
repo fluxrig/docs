@@ -33,7 +33,7 @@ The platform follows a modular architectural model. It strictly separates centra
 | **Registry** | Identity Ledger | The centralized source of truth for node identity, security secrets, and telemetry indexing. |
 | **fluxMsg** | Data Model | The universal binary data structure (CBOR) for all internal signals. |
 | **Warehouse**| Storage | The Mixer flushes telemetry to Parquet beside DuckDB. Partitioning it as cold storage for audit logs is *[Roadmap]*. |
-| **Studio** | Console UI | *[Roadmap]* The browser-based management console for visual topology building. |
+| **Studio** | Web interface | [fluxrig Studio](/docs/enterprise/studio), served by the Mixer of fluxrig-ent: the topology with its live state, the scenarios and their versions, the traffic, the load runs, the logs and the audit trail. A visual scenario builder is *[Planned]*. |
 
 ---
 

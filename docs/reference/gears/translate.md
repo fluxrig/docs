@@ -188,6 +188,23 @@ The records are a YAML map. Each key is a value of the lookup key, and each reco
 
 The gear loads the records when it starts, and it logs the source and the hash of the records. A record with a field that the lookup does not declare stops the start. A key that has no record leaves its bindings without a value. With validation on, the gear reports the target fields that stay empty.
 
+## The translation reference
+
+The Mixer renders a reference of a translation spec in its store, at
+`GET /api/v1/specs/{name}/{tag}/doc`, as HTML or, with `?format=markdown`, as
+Markdown. It loads the spec with the protocol specs it names, so every alias
+on the page resolves. The reference shows:
+
+- the protocol specs that the translation connects, each linked to its own reference;
+- for each translation, the source and the target message, and for every field that it writes, where the value comes from: a field of the source, a constant, a lookup with the field that keys it, or a generated value;
+- the table or the amount format that transforms a value;
+- where each field is on the wire: the data element in ISO 8583, the element path in ISO 20022;
+- the tables, with their entries and default, and the lookups, with the number of records in the store.
+
+fluxrig Studio shows it in the Reference tab of the spec:
+
+![The translation reference of billpay-rtp in Studio: the two protocol specs it connects and its two translations](../../assets/studio_translation_reference.webp)
+
 ---
 
 ## What the gear checks

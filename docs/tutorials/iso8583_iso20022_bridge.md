@@ -267,8 +267,8 @@ gears:
     type: "io_iso8583"
     deploy: "rack-switch"
     labels:
-      peer: "Payment terminals"
-      peer_played_by: "iso8583-tool"
+      name: "Payment terminals"
+      played_by: "iso8583-tool"
     config:
       mode: "server"
       bind: ":8583"

@@ -38,7 +38,9 @@ fluxrig logs --since 1h --min-level WARN
 fluxrig metrics --name flux.gear.messages_in --since 15m
 ```
 
-The same queries are `GET /api/v1/telemetry/logs` and `GET /api/v1/telemetry/metrics`. See the [API reference](api.mdx). With `otlp`, the Mixer keeps no telemetry and these queries answer 501.
+`--min-level` keeps that level and every level above it: `WARN` shows the warnings and the errors. The levels are `TRACE`, `DEBUG`, `INFO`, `WARN` and `ERROR`, in upper or lower case.
+
+The same queries are `GET /api/v1/telemetry/logs` and `GET /api/v1/telemetry/metrics`. `GET /api/v1/telemetry/logs/stats` takes the same filters and counts the logs of the window: the total, the count by severity and the count by entity. See the [API reference](api.mdx). With `otlp`, the Mixer keeps no telemetry and these queries answer 501.
 
 ## Query the Parquet files
 
@@ -73,10 +75,14 @@ The Racks and the Mixer record these metrics with OpenTelemetry:
 * `flux.gear.messages_in`, `flux.gear.messages_out`: messages into and out of each gear.
 * `flux.gear.processing_time_ms`: gear processing time, as a histogram.
 * `flux.gear.errors`, `flux.gear.messages_dropped`: gear errors and dropped messages.
-* `flux.port.messages_in`, `flux.port.messages_out`, `flux.port.bytes_in`, `flux.port.bytes_out`: traffic at each port.
-* `flux.port.connections_active`, `flux.port.connections_total`: connections at the socket gears.
+* `flux.port.messages_in`, `flux.port.messages_out`: messages through each port of a gear. The entity of a port has the name `gear.port`, for example `router.out_scheme`.
+* `flux.wire.messages_received`: messages that each wire delivered to its target gear. A wire between two Racks is counted on the Rack that delivers, so it is counted once. The entity of a wire has the name of its two ends, for example `router.out_scheme->issuer.in`.
+* `flux.wire.errors`: messages of a wire that its target gear did not process.
+* `flux.port.bytes_in`, `flux.port.bytes_out`, `flux.port.connections_active`, `flux.port.connections_total`: bytes and connections at the socket gears, by gear type.
 * `flux.nats.publish_latency_ms`: how long a publish to the bus takes.
 * `flux.nats.publish_errors`, `flux.bus.publish_errors`: publishes that failed.
+
+A Rack exports its metrics every `telemetry.batch_interval`, in batches of at most `telemetry.max_batch_size` points. The Mixer applies each batch to its live metrics in one step. When the points of a Rack fit in one batch, a read of the live metrics shows all its counts from one export. Thus the count of a wire and the count of its target gear agree.
 
 Bus counters, by subject:
 

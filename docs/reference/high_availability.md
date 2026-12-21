@@ -42,6 +42,8 @@ The Mixers do not vote: the lease is a key in a NATS bucket. Two Mixers keep the
 
 The Mixer checks the cluster when it starts. It refuses a NATS server older than 2.15.0, an account without JetStream, and `snake.replicas` above 1 on a server that is not in a cluster. A server that does not answer yet, and a stream or bucket that cannot be placed yet, are tried again for `snake.form_timeout` (default `"2m"`), so the Mixers can start while the cluster forms.
 
+Keep the NATS servers on a release line that gets fixes. From 15 January 2027, the NATS maintainers publish fixes only for the newest release line. The release line before it gets fixes for 30 days after they release a new line. See the [NATS server release process](https://nats.io/blog/nats-server-release-process-changes).
+
 Set route pings on every server: `cluster { ping_interval: "10s", ping_max: 3 }`. A server that stops without closing its routes, for example a crash or a cut link, is found only when its pings stop. With the NATS defaults (a ping every 2 minutes) this took more than a minute in a test across a link with a round trip of approximately 220 ms, and the streams that the server led stopped during that time.
 
 Set client pings on every server too, at the top level: `ping_interval: "10s"` and `ping_max: 3`. A client that stops answering keeps its subscriptions until its server drops it. Until then, the server sends that client its share of the Hello and heartbeat messages of the Racks, and each one comes again only after `snake.ack_wait`.
@@ -73,6 +75,8 @@ These writes go to the lease holder:
 A Mixer that does not hold the lease sends the write as a NATS request on `flux.mixer.control.<op>`. Each Mixer listens on these subjects, and only the holder answers. The sender waits `mixer.forward_timeout` for the answer. The caller gets the same result as from a local write, also the same error.
 
 When no Mixer holds the lease, a control write fails. The API answers `503 Service Unavailable` for this failure. The API also answers `503` when the NATS cluster cannot apply a write yet, for example during the election of a stream leader. A client must send the request again after a short wait.
+
+Such a `503` has the header `Retry-After`. The request was not applied, so it is safe to send it again after that number of seconds: one `registry.lease_renew`, rounded up, and at least 1. A `503` for another reason, for example a Mixer with no spec store, has no `Retry-After`. Do not send that request again without a change.
 
 A Wasm import, and a change to the trusted vendor keys, are written by the Mixer that receives the request, to buckets that every Mixer reads. A vendor trusted or revoked through one Mixer counts on every Mixer at its next import.
 

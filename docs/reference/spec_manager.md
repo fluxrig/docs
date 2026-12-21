@@ -94,6 +94,24 @@ a patch to an older branch after a newer release without making it newer than th
 An artefact that the system filed before the store recorded dates shows `unrecorded` rather than
 a guess.
 
+### Retire a version
+
+A version that nobody should use again can be retired. Its bytes stay in the
+store, so every record and every result that names it still resolves.
+
+```bash
+curl -s -X POST -H "Authorization: Bearer $API_TOKEN" \
+  -d '{"reason":"superseded by v3.1.1"}' \
+  "http://mixer:8090/api/v1/specs/iso8583-v87-ascii/v3.1.0/retire"
+```
+
+`DELETE` on the same path restores it. A listing then shows the version with
+a `retired` object that says when, by whom and why. A reference without a tag
+still resolves to the highest version. Scenarios use the same route under
+`/api/v1/scenarios/`: a retired scenario version cannot be activated, and the
+active one cannot be retired. The [audit trail](audit_trail.md) records each
+retirement and restore.
+
 ### A spec states a contract
 
 A spec must declare `spec.id` and `spec.version`. The system refuses a spec that misses either when it loads: at boot, with a message naming the spec, never per
@@ -116,15 +134,31 @@ from it:
 GET /api/v1/specs                       # every spec, with its attributes
 GET /api/v1/specs/{name}                # every version of one spec, newest first
 GET /api/v1/specs/{name}/{tag}          # the document, byte for byte
-GET /api/v1/specs/{name}/{tag}/doc      # the protocol reference
+GET /api/v1/specs/{name}/{tag}/doc      # the reference
 ```
 
+Each kind has its reference:
+
+| Kind | Reference |
+|---|---|
+| ISO 8583 | The protocol reference: each message type with the data elements it carries, and each data element with its format, sensitivity and usage by message type. |
+| ISO 20022 | The protocol reference: each message of the catalog with the elements it carries, each element with its path, format, value set, sensitivity and usage by message, the value sets, and the checks. |
+| `translation` | The translation reference: see [The translation reference](gears/translate.md#the-translation-reference). |
+| `data` | The records of the lookup data, as a table by key, with a column for each field. |
+
 The reference takes `?scope=public|complete` and `?format=html|markdown`. It
-defaults to **public**, which omits fields the spec marks `scope: private`,
-because the endpoint carries no authentication of its own.
+defaults to **public**, the variant to publish outside the team, which omits
+the elements that the spec marks `scope: private`. The **complete** variant
+shows them, each marked `private`, and its header counts them. Studio shows
+the complete variant.
+
+`scope` decides what a reference shows, not who can read it. Every session
+that can read a reference can also read the spec itself, with its private
+elements.
 
 The Mixer derives the reference on each request rather than storing it, so it cannot fall
-behind the spec. [`fluxrig spec doc`](cli.md) renders the same document locally.
+behind the spec. [`fluxrig spec doc`](cli.md) renders the reference of an ISO 8583 spec
+locally.
 
 ## Uploading to the Mixer {#upload}
 
@@ -158,6 +192,14 @@ A translation spec names further artefacts: its protocol specs and its lookup re
 | `409` | The `name:tag` already names other content. Change the version. |
 | `413` | The artefact is larger than [`mixer.max_payload_size`](configuration.md). An artefact travels to the Racks inside the scenario payload, so it cannot be larger than a payload. With the [shared store](#shared-store), also larger than `registry.spec_max_size`. |
 | `503` | With the [shared store](#shared-store), no Mixer holds the write lease, or the store does not answer. Try the upload again. |
+
+`POST /api/v1/specs/validate` runs the same checks and stores nothing. It takes the same body and the same `name` and `tag` parameters, and answers `200` whether the artefact is valid or not. The body gives `valid`, the `kind`, the `name` and `tag` an upload would file it under, and each finding with its `severity`, its `message` and, when the finding names one, the `line` of the document:
+
+```json
+{"valid": false, "kind": "iso8583", "name": "iso8583-v87-ascii", "tag": "v3.1.1",
+ "issues": [{"severity": "error", "line": 69,
+   "message": "iso8583-v87-ascii:v3.1.1 already names other content: change the version"}]}
+```
 
 Then import the scenario and activate it, which deploys it to its Racks:
 

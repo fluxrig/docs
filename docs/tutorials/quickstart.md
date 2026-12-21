@@ -184,3 +184,4 @@ You ran a control plane and an enrolled edge node, and a message flow between tw
 *   **Write a scenario**: see the [scenario reference](../reference/scenario.md).
 *   **Prepare for production**: read the [security model](../architecture/security.md). It explains the keys, the approval of new Racks without `--auto-adopt`, and TLS.
 *   **Route payments**: build the [ISO 8583 to ISO 20022 bridge](./iso8583_iso20022_bridge.md), or see [all tutorials](./index.md).
+*   **See a larger deployment**: open the [live showcase](./showcase.md). Two Racks settle Bitcoin transactions as ISO 8583 messages, and you watch them in fluxrig Studio.
