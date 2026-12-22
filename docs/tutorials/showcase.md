@@ -61,10 +61,8 @@ The account number in each message is a test number.
 2. Type your email address and ask for a sign-in link. Then open the link
    in the email. If the page shows a Google button, you can continue with
    Google instead.
-3. Accept the agreement. The showcase keeps your email address, and JAAB can
-   write to you about fluxrig. The
-   [privacy page](https://demo.fluxrig.org/showcase/privacy) tells what the
-   showcase records, for how long, and how to ask JAAB to delete it.
+3. Accept the agreement. The
+   [privacy page](https://demo.fluxrig.org/showcase/privacy) has the details.
 
 The session lasts 8 hours and can only read. Studio shows a **Read only**
 badge in its header. You see no write controls, and the Mixer refuses every
