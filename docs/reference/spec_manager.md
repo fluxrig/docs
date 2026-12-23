@@ -101,8 +101,8 @@ store, so every record and every result that names it still resolves.
 
 ```bash
 curl -s -X POST -H "Authorization: Bearer $API_TOKEN" \
-  -d '{"reason":"superseded by v3.1.1"}' \
-  "http://mixer:8090/api/v1/specs/iso8583-v87-ascii/v3.1.0/retire"
+  -d '{"reason":"superseded by v3.1.2"}' \
+  "http://mixer:8090/api/v1/specs/iso8583-v87-ascii/v3.1.1/retire"
 ```
 
 `DELETE` on the same path restores it. A listing then shows the version with
@@ -196,9 +196,9 @@ A translation spec names further artefacts: its protocol specs and its lookup re
 `POST /api/v1/specs/validate` runs the same checks and stores nothing. It takes the same body and the same `name` and `tag` parameters, and answers `200` whether the artefact is valid or not. The body gives `valid`, the `kind`, the `name` and `tag` an upload would file it under, and each finding with its `severity`, its `message` and, when the finding names one, the `line` of the document:
 
 ```json
-{"valid": false, "kind": "iso8583", "name": "iso8583-v87-ascii", "tag": "v3.1.1",
+{"valid": false, "kind": "iso8583", "name": "iso8583-v87-ascii", "tag": "v3.1.2",
  "issues": [{"severity": "error", "line": 69,
-   "message": "iso8583-v87-ascii:v3.1.1 already names other content: change the version"}]}
+   "message": "iso8583-v87-ascii:v3.1.2 already names other content: change the version"}]}
 ```
 
 Then import the scenario and activate it, which deploys it to its Racks:

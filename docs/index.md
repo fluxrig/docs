@@ -20,7 +20,7 @@ It deploys scenarios to them. It collects their telemetry. A Rack keeps its iden
 last scenario in local state, and reconnects to the Mixer by itself after an outage.
 
 > [!TIP]
-> Start with the **[5-Minute Quickstart](./tutorials/quickstart.md)**. To see a deployment at work first, open the **[live showcase](./tutorials/showcase.md)** in a browser. For background, read the **[Architecture Overview](./architecture/overview.md)** and the **[use cases](./use_cases/index.md)**.
+> Start with the **[5-Minute Quickstart](./tutorials/quickstart.md)**. To see a deployment at work first, open the **[live demo](./tutorials/showcase.md)** in a browser. For background, read the **[Architecture Overview](./architecture/overview.md)** and the **[use cases](./use_cases/index.md)**.
 
 ---
 

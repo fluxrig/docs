@@ -70,6 +70,7 @@ ISO 8583 TCP I/O: framing, TPDU, native TLS/mTLS. Bridges one bidirectional sock
 | `publish_events` | boolean |  | `true` | publish a durable event when a connection opens and when it closes. With clients that connect for each transaction, this is two writes to disk per connection. |
 | `read_timeout` | string |  | `5s` | max time to read the body of a frame already in progress, e.g. '5s'. |
 | `reconnect_wait` | string |  | `5s` | client mode: delay before redialing a dropped connection, e.g. '5s'. |
+| `start_wait` | string |  | `0s` | client mode: how long after the gear starts a send waits for the first connection instead of failing at once, e.g. '15s'. After it, a send with no connection fails at once. 0 turns it off. |
 | `stop_timeout` | string |  | `5s` | max time to wait, when the gear stops, for the connection handlers to finish and for their closed events to leave. 0s does not wait. |
 | `strict_connection_routing` | boolean |  | `true` | return each reply on the exact connection (conn.id) its request arrived on. |
 | `tls` | object |  | - | native TLS/mTLS for this socket. |
@@ -147,6 +148,23 @@ Choose the value from the way your peers connect:
 With `strict_connection_routing: false`, the gear sends the reply on any active connection, and `on_missing_connection` does not apply. Use that setting only to test a loopback.
 
 A client has one connection, the one it dialed, and it writes every message on the current one. The field does not apply to client mode, and the configuration refuses a value other than `drop` there.
+
+### A client that starts before its upstream
+
+A scenario starts its gears together. A client can get a message to send before the upstream that it dials listens. By default the gear refuses that message with `client not connected`.
+
+Set `start_wait` to let the client wait for its first connection. Until `start_wait` after the gear starts, a message that arrives before the first connection waits for it, and then goes out on it. After that time, a message with no connection fails at once. After the first connection, a message with no connection also fails at once. A connection that drops later is an outage, and a wait there would hold every message behind it.
+
+```yaml
+- name: "send-request"
+  type: "io_iso8583"
+  config:
+    mode: "client"
+    connect: "issuer:18583"
+    start_wait: "30s"
+```
+
+A message that waits holds the messages behind it on the same gear. Use a value close to the time your upstream takes to start. The configuration refuses `start_wait` in server mode.
 
 ### Connection events
 
