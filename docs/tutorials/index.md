@@ -12,7 +12,7 @@ Each tutorial builds one worked example from start to end. Start with the quicks
 | Tutorial | What you build |
 |:---|:---|
 | [5-minute quickstart](./quickstart.md) | A local Mixer, one enrolled Rack and a first scenario. |
-| [Explore the live showcase](./showcase.md) | Nothing to build: a payment switch on two Racks that runs all the time, seen in fluxrig Studio from a browser. |
+| [Explore the live demo](./showcase.md) | Nothing to build: a payment switch on two Racks that runs all the time, seen in fluxrig Studio from a browser. |
 
 ## Payments
 

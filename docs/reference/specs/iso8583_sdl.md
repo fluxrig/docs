@@ -256,14 +256,18 @@ and therefore last:
     messages:
     - mti: ["0100", "0200"]
       usage: mandatory
-      when: "field(22) == '05' || field(22) == '07'"   # chip and contactless
+      when: "field(22.1) == '05' || field(22.1) == '07'"   # chip and contactless
       note: "Chip read; the cryptogram travels here."
     - mti: ["0100", "0200"]
       usage: forbidden
-      when: "field(22) == '02' || field(22) == '90'"   # magnetic stripe
+      when: "field(22.1) == '02' || field(22.1) == '90'"   # magnetic stripe
     - mti: ["0100", "0200"]
       usage: optional                                  # any other entry mode
 ```
+
+DE 22 carries three digits: the PAN entry mode, then the PIN entry capability.
+The conditions read its first part, `22.1`, which the wire section frames as
+digits 1 to 2.
 
 Put the last entry first and it wins every time. It has no condition, so it
 matches any `0100`. The codec never reaches the two above it.
@@ -350,11 +354,11 @@ Of the semantic side, `alias` is what the pipeline addresses a part by. `name`
 and `meaning` reach the [generated protocol reference](#enforcing-the-rules),
 which renders a composite's parts alongside the element that carries them.
 
-`values_ref` on a part loads and resolves but is **not enforced on a message**:
-validation applies value domains at the element level, not inside a composite. A
-`when` may still read a part (`field(55.9F02)`, `field(3.1)`), and comparisons
-there are on the characters the part carries, since a part declares no
-`format.kind`.
+`values_ref` on a part names the set its value belongs to. A closed set rejects
+a value outside it, as it does on an element (see
+[Enforcing the rules](#enforcing-the-rules)). A `when` may read a part
+(`field(55.9F02)`, `field(3.1)`), and comparisons there are on the characters
+the part carries, since a part declares no `format.kind`.
 
 ## What is checked when a spec loads
 
@@ -374,6 +378,7 @@ The loader rejects:
 | `values_ref` naming a value set that is not declared under `enums` | |
 | A special value set other than `@messages` | |
 | A `when` that does not parse | reported with the position |
+| A `when` or an `assert` that YAML reads as a tag, such as an unquoted `!present(55)` | YAML reads a leading `!` as a tag and the condition as empty. Quote the condition: `when: "!present(55)"` |
 | A `when` reading a field, or a composite part, that the spec does not declare | |
 | A message rule, a `check`, a `pairs_with` or a transition naming a message outside the catalog | |
 | `source` on a request message | provenance is a property of a response |
@@ -419,7 +424,12 @@ What the codec applies, per message type:
 *   **Conditions.** A rule carrying a `when` applies only where the condition
     holds, and the reason on a rejection says which condition made it apply.
 *   **Value domains.** A value outside a **closed** value set rejects. An open
-    set permits values it does not list, so it is not a rule.
+    set permits values it does not list, so it is not a rule. The closed set
+    of a part applies where the element's rule applies. The gear reads a TLV
+    part by its tag. It reads a positional part at the place that the wire
+    section gives, and one group at a time for a layout that repeats. The
+    violation names the part, for example `DE 3.1`. A part that the message
+    does not carry has no value to check.
 *   **Checks.** Each carries its own `severity`. A check marked `warn` never
     rejects, even while the gear is enforcing.
 
