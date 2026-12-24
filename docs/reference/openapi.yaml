@@ -2575,7 +2575,7 @@ info:
     name: Apache 2.0
     url: http://www.apache.org/licenses/LICENSE-2.0.html
   title: fluxrig Mixer API
-  version: v0.20.0
+  version: v0.20.1
 paths:
   /config:
     get:
