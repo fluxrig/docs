@@ -155,7 +155,7 @@ Save this file as `specs/billpay-rtp.translation.yaml`:
 spec:
   kind: "translation"
   id: "billpay-rtp"
-  version: "1.0.0"
+  version: "1.0.1"
 
   # The protocol specs that this translation connects.
   specs:
@@ -251,7 +251,7 @@ Save this as `scenarios/billpay_rtp.yaml`:
 ```yaml
 meta:
   name: "billpay_rtp"
-  version: "1.0.0"
+  version: "1.0.1"
 
 racks:
   - name: "rack-switch"
@@ -288,7 +288,7 @@ gears:
     type: "translate"
     deploy: "rack-switch"
     config:
-      spec_path: "billpay-rtp:v1.0.0"
+      spec_path: "billpay-rtp:v1.0.1"
       translation: "payment_request"
       validation: "enforce"
       on_error: "reject"
@@ -339,7 +339,7 @@ gears:
     type: "translate"
     deploy: "rack-switch"
     config:
-      spec_path: "billpay-rtp:v1.0.0"
+      spec_path: "billpay-rtp:v1.0.1"
       translation: "payment_status"
       validation: "enforce"
       on_error: "reject"
