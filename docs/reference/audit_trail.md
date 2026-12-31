@@ -169,6 +169,7 @@ The `record` commands ask the Mixer API, so they work from any host that reaches
 | `fluxrig record query` | Searches the sealed trail by `--from`, `--to` (RFC 3339, inclusive), `--subject` (a prefix) and `--attr key=value` (repeatable). `--limit` bounds the answer. |
 | `fluxrig record export` | Exports the sealed trail as JSON Lines, with the same filters. `--out` writes to a file. |
 | `fluxrig record verify` | Replays the chain and checks every signature, and the sink head when the sink is S3 or NATS. Exits non-zero when something does not verify. |
+| `fluxrig record controls` | Verifies the trail and evaluates the controls of the FINOS Common Cloud Controls. `--out` writes each evaluation to a file. See [evaluating the controls](#evaluating-the-controls). |
 | `fluxrig record write` | Writes one JSON object (`--file`, or `-` for stdin) under one concrete subject (`--subject`) of `record.subjects`. |
 | `fluxrig record keygen` | Creates the issuer's key pair. |
 
@@ -186,32 +187,45 @@ ok: the sink's newest seal, 1, is in the trail with the same hash
 signer: 5fd21c5af2f2b00fdbf7aae115f0ae189a888f272b72b93b5f657f4b4a8bf9f6
 ```
 
-The same operations are in the [API](api.mdx): `GET /api/v1/records`, `GET /api/v1/records/export`, `POST /api/v1/records/verify` and `POST /api/v1/records?subject=...`. A query or verification answers 409 when the chain does not verify, and every endpoint answers 501 when the trail is off.
+The same operations are in the [API](api.mdx): `GET /api/v1/records`, `GET /api/v1/records/export`, `POST /api/v1/records/verify`, `POST /api/v1/records/controls` and `POST /api/v1/records?subject=...`. A query or verification answers 409 when the chain does not verify, and every endpoint answers 501 when the trail is off.
 
 ## FINOS Common Cloud Controls
 
-The table maps the trail to the Logging catalog of the
-[FINOS Common Cloud Controls](https://github.com/finos/common-cloud-controls)
-(CCC.Logging, v2026.11), and to the Core controls it imports that concern the
-trail. A control is met only where the code enforces it. Where the control is
-the operator's to configure, the table says so.
+The table maps the trail to the Logging catalog of the [FINOS Common Cloud Controls](https://github.com/finos/common-cloud-controls) (CCC.Logging, v2026.11), and to the Core controls it imports that concern the trail. A control is met only where the code meets every requirement that the catalog states for it. Where the control is the operator's to configure, the table says so.
 
 | Control | Status | What fluxrig does |
 | :--- | :--- | :--- |
-| CCC.Logging.CN01 Centralized log aggregation | Partial | Control-plane events and producer records share one raw stream. Rack and cloud provider logs reach the Mixer only through their own producers. |
-| CCC.Logging.CN02 Retention | Partial | `record.max_age` bounds the raw records before sealing, 2160h by default. Seals have no age limit. The retention of the trail is the operator's decision: the catalog sets no duration. |
-| CCC.Logging.CN03 Object lock | Operator | The sink writes to S3 or a NATS object store. Object lock on that bucket is configured outside the Mixer. The local copy has no write-once protection. |
+| CCC.Logging.CN01 Centralized log aggregation | Partial | Control-plane events and producer records share one raw stream. Rack and cloud provider logs reach the trail only through their own producers. |
+| CCC.Logging.CN02 Retention | Partial | `record.max_age` bounds the raw records before sealing, 2160h by default. Seals have no age limit, so a query can return records older than the retention period of the organisation. |
+| CCC.Logging.CN03 Object lock | Operator | The sink writes to S3, a NATS object store or an OTLP collector. The lock on that store is configured outside the Mixer. With no sink, or a local copy, the control is not met: that copy has no write-once protection. |
 | CCC.Logging.CN04 Restrict field access | Not met | The trail has no field masking, and the API authenticates with one token, so there is no per-user field restriction. |
-| CCC.Logging.CN05 Bucket not public | Operator | The Mixer does not check the access policy of the bucket. |
+| CCC.Logging.CN05 Bucket not public | Operator | The Mixer does not check the access policy of the S3 bucket. Without an S3 sink the control has nothing in scope. |
 | CCC.Logging.CN06 Exfiltration alert | Partial | Queries and exports are counted, and each read is an `access` event. The Mixer runs no alert rule. |
 | CCC.Logging.CN07 Tamper alert | Partial | The Mixer logs a repair of the record streams. It raises no alert. |
-| CCC.Logging.CN08 Sink in the trust perimeter | Met for object stores | A remote S3 or OTLP sink starts only when its host is in `record.sink_hosts`, which is per environment. |
+| CCC.Logging.CN08 Sink in the trust perimeter | Met for S3 and OTLP | A remote S3 or OTLP sink starts only when its host is in `record.sink_hosts`, which is per environment. Any other sink has nothing in scope. |
 | CCC.Logging.CN09 Ingestion failure alert | Partial | Sink and raw publish failures are counted. No alert is raised. A gap in the raw stream is stated as missing in the next seal. |
 | CCC.Logging.CN10 Entry boundaries | Met for sealing | A raw record that is not one JSON object is left out of the seal, its sequence is stated as missing, and `rejected_entries` counts it. The write endpoint takes only one JSON object. |
-| CCC.Core.CN04 Log all access and changes | Partial | Control-plane changes, reads of the trail and writes to it are recorded, and an action that cannot be recorded is refused. Reads of other data are not recorded. |
-| CCC.Core.CN09 Integrity of access logs | Met for object stores | Seals are signed and chained. Verification and the sealer compare the trail with the newest seal of an S3 or NATS sink, and the sink never replaces a seal: see [after a Mixer loses its trail](#after-a-mixer-loses-its-trail). |
-| CCC.Core.CN11 Protect encryption keys | Operator | The signing key is a file the operator mounts. The Mixer does not check its permissions. |
+| CCC.Core.CN04 Log all access and changes | Partial | Control-plane changes, reads of the trail and writes to it are recorded, and an action that cannot be recorded is refused. Some changes that fail, and reads of other data, are not recorded. |
+| CCC.Core.CN09 Integrity of access logs | Partial | Seals are signed and chained. Verification and the sealer compare the trail with the newest seal of an S3 or NATS sink, and the sink never replaces a seal: see [after a Mixer loses its trail](#after-a-mixer-loses-its-trail). The control also asks that the Mixer has no access to its own trail and that the trail cannot be turned off, and neither holds: the Mixer writes and serves the trail, and it can start with `record.enabled = false`. |
+| CCC.Core.CN11 Protect encryption keys | Operator | The signing key is a file the operator mounts. The Mixer does not check its permissions or its age. |
 | CCC.Core.CN16 Alert on protective configuration changes | Not met | |
+
+### Evaluating the controls
+
+The Mixer evaluates the controls against its own trail and configuration.
+
+```bash
+fluxrig record controls --out evidence/
+```
+
+The command verifies the trail, prints the result of each control with what is missing, and writes one file for each evaluation to the directory of `--out`. The API has the same operation: `POST /api/v1/records/controls`. The trail records each evaluation, as it does each verification.
+
+Each file is a decorator of the [control evaluation standard](https://github.com/finos/calm-schema/tree/main/standards/control-evaluation) of CALM. It names the control, and it targets the CALM document of the active scenario, where the node of the Mixer has the same controls.
+
+- The status is `met`, `not-met` or `not-applicable`. The standard has no partial status. A control that the table calls partial is `not-met`: `findings` says what is missing, and `passed` says what holds.
+- A trail that does not verify is a finding of CCC.Core.CN09, with its cause. The command does not fail for it. Use `fluxrig record verify` to stop a pipeline.
+- A control of the operator has no evaluation, because the Mixer cannot see how it is met.
+- The command needs an active scenario. Without one there is no architecture to evaluate, and the API answers 404.
 
 NATS replicas do not replace a backup of the trail.
 

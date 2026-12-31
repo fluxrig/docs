@@ -59,10 +59,11 @@ ISO 8583 TCP I/O: framing, TPDU, native TLS/mTLS. Bridges one bidirectional sock
 | `encoding` | enum: `ascii`, `ebcdic`, `bcd` |  | `ascii` | field encoding used for heuristic inspection: ascii, ebcdic or bcd. |
 | `event_queue_size` | integer |  | `1024` | connection events that wait for the publisher. A full queue drops the event with a Warn, and the connection goes on. |
 | `frame_includes_header` | boolean |  | `false` | whether the length prefix counts its own bytes. |
-| `frame_length_endian` | enum: `big`, `little` |  | `big` | byte order of the length prefix. |
-| `frame_length_size` | enum: `2`, `4` |  | `2` | bytes in the length prefix that frames each message (2 or 4). |
+| `frame_length_encoding` | enum: `binary`, `ascii_decimal` |  | `binary` | how the length prefix is encoded: binary integer, or zero-padded ASCII decimal digits, e.g. '0123'. |
+| `frame_length_endian` | enum: `big`, `little` |  | `big` | byte order of the binary length prefix; ignored for ascii_decimal. |
+| `frame_length_size` | integer |  | `2` | size of the length prefix: bytes for binary (2 or 4, default 2), digits for ascii_decimal (1 to 9, default 4). |
 | `heuristic_validation` | boolean |  | `true` | run lightweight MTI/bitmap sanity checks on each frame read. |
-| `idle_timeout` | string |  | `15s` | max time a connection may sit idle between frames before it is closed. |
+| `idle_timeout` | string |  | `15s` | max time a connection may go without receiving a frame before it is closed. Every inbound frame restarts the timer; frames this gear writes do not, so a generated echo needs a reply, and an interval well below this value, to hold the link open. |
 | `max_connections` | integer |  | `4096` | server mode: maximum concurrent connections (0 = unlimited). |
 | `on_missing_connection` | enum: `drop`, `same_remote_ip`, `same_listener` |  | `drop` | server mode: what to do with a reply whose connection no longer exists, for example after the peer reconnected. drop refuses it; same_remote_ip sends it on the newest connection from the remote IP of the request; same_listener sends it on the newest connection of this server. Applies while strict_connection_routing is true. |
 | `preserve_headers` | boolean |  | - | carry the raw protocol header through so the reply can mirror it. |
@@ -73,6 +74,8 @@ ISO 8583 TCP I/O: framing, TPDU, native TLS/mTLS. Bridges one bidirectional sock
 | `start_wait` | string |  | `0s` | client mode: how long after the gear starts a send waits for the first connection instead of failing at once, e.g. '15s'. After it, a send with no connection fails at once. 0 turns it off. |
 | `stop_timeout` | string |  | `5s` | max time to wait, when the gear stops, for the connection handlers to finish and for their closed events to leave. 0s does not wait. |
 | `strict_connection_routing` | boolean |  | `true` | return each reply on the exact connection (conn.id) its request arrived on. |
+| `tcp_keepalive` | boolean |  | `true` | enable TCP keep-alive probes on accepted (server) and dialed (client) sockets. Probes keep NAT/firewall state alive and detect a dead peer; they do not reset idle_timeout. |
+| `tcp_keepalive_period` | string |  | `15s` | how long the socket is quiet before the first TCP keep-alive probe, and the time between probes, e.g. '15s'. '0s' selects the default. |
 | `tls` | object |  | - | native TLS/mTLS for this socket. |
 | `tpdu_enabled` | boolean |  | `false` | whether a 5-byte TPDU precedes the message. |
 | `tpdu_length` | integer |  | `5` | TPDU length in bytes when enabled. |
@@ -166,6 +169,38 @@ Set `start_wait` to let the client wait for its first connection. Until `start_w
 
 A message that waits holds the messages behind it on the same gear. Use a value close to the time your upstream takes to start. The configuration refuses `start_wait` in server mode.
 
+### The length prefix
+
+ISO 8583 does not define how messages are delimited on a TCP connection, so both sides must agree on it. The gear writes a length before each message, and `frame_length_encoding` sets its form.
+
+| `frame_length_encoding` | `frame_length_size` | A message of 123 bytes starts with |
+| :--- | :--- | :--- |
+| `binary` (default) | `2` or `4` bytes, `2` by default | `00 7B` (hexadecimal) |
+| `ascii_decimal` | `1` to `9` digits, `4` by default | the characters `0123` |
+
+```yaml
+- name: "host-link"
+  type: "io_iso8583"
+  config:
+    mode: "client"
+    connect: "host.example:8583"
+    frame_length_encoding: "ascii_decimal"
+    frame_length_size: 4
+```
+
+With `ascii_decimal`, the gear ignores `frame_length_endian`. It refuses a prefix that has a byte that is not a digit, and a message that is too long for the digits.
+
+### Keep a quiet link open
+
+Two settings act on a link with no traffic, and they do different things.
+
+| Setting | What it does |
+| :--- | :--- |
+| `idle_timeout` | Closes a connection that receives no message for this time. Only a received message restarts the timer. |
+| `tcp_keepalive`, `tcp_keepalive_period` | Sends TCP probes on a quiet connection. The probes keep the state of a NAT or a firewall, and they detect a peer that is gone. The gear does not count them as messages. |
+
+To hold a link open with an echo message, the peer must answer the echo, and the echo interval must be well below `idle_timeout`.
+
 ### Connection events
 
 The gear publishes a durable event when a connection opens and when it closes, in server mode and in client mode. A scenario uses the event to act on a connection that has sent nothing yet, for example to send a logon. The [Bento gear](bento.md#events-logon-on-connect) reads these events.
@@ -196,7 +231,7 @@ Each connection adds two events to the stream of the Mixer. Set `publish_events:
 
 The Signal Pre-amp handles mission-critical financial streams:
 
-*   **Length-Prefixed Framing**: Supports standard 2-byte or 4-byte big-endian framing boundaries.
+*   **Length-prefixed framing**: Reads and writes a binary length of 2 or 4 bytes, or a length in ASCII decimal digits. See [The length prefix](#the-length-prefix).
 *   **TPDU Gating**: Specialized logic for NII/TPDU headers, including automatic source/destination swapping on responses.
 *   **Security Kill Switch**: Subscribes to the **Universal Control Plane** (`flux.ctrl.{io_gear_id}`). If a downstream Leveler (Codec) Gear detects a "Signal Burst" (malformed payload/parser bomb), it emits a `conn.close` signal. The signal forces this Pre-amp to aggressively terminate the misbehaving client's socket.
 *   **Heuristic Validation**: Performs Layer 1.5 sanity checks (MTI peek, active bitmap detection) for real-time **[Telemetry](../../architecture/observability.md)** without requiring full protocol parsing.

@@ -42,7 +42,8 @@ iso8583-tool -mode load \
 | `-duration` | `30s` | Test duration |
 | `-warmup` | `0` | Warmup duration before measurement (e.g., `2s`) |
 | `-encoding` | `bcd` | ISO8583 encoding: `ascii` or `bcd` |
-| `-framing-bytes` | `2` | Length prefix size: `2` or `4` bytes |
+| `-framing-bytes` | `2` | Length prefix size: `2` or `4` bytes, or `1` to `9` digits (`4` by default) with `-framing-ascii` |
+| `-framing-ascii` | `false` | Write and read the length prefix as ASCII decimal digits, for example `0123` |
 | `-header-len` | `12` | Correlation header length (min 8 for RTT) |
 | `-report` | `report.json` | JSON report output file |
 

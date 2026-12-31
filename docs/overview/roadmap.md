@@ -52,6 +52,8 @@ This roadmap outlines the strategic direction for **fluxrig**. It defines the jo
 | v0.15.x | Delivered | Mixer High Availability | Several Mixers on a NATS cluster that the operator runs, with a write lease. One spec store and one Wasm catalog for all of them. Shared telemetry storage (S3, NATS, OTLP). |
 | v0.16.x | Delivered | Coat Check Hardening | Timeouts and TTLs that survive a daemon restart, `delete_on_restore`, and updated ISO 8583 and ISO 20022 libraries. |
 | v0.17.x | Delivered | Audit Trail & Observation | A sealed, hash-chained audit trail with an optional external sink, Conductor metrics, and the observer gear and run reports (both experimental). |
+| v0.18.x | Delivered | Stored Scenarios & Sessions | Scenario versions in the content store, browser sessions on the API, and wires that keep their place across a reload. A scenario can be written as a CALM architecture. |
+| v0.20.x | Delivered | Reading Outside a Scenario | An ISO 8583 frame can be read with a stored spec outside any scenario. A part's value set and the first rule that holds are enforced. EMV data in DE 55 reads as BER-TLV with the reference spec v3.1.2. |
 | Future | Planned | Differential Analysis | Correlator gear: parallel shadow mastering and reconciliation against the immutable archives. |
 | Future | Planned | Guaranteed Local Lane | A NATS leaf node in each Rack keeps guaranteed delivery on disk when the Mixer is unreachable, with retention limits and durable delivery between Racks. |
 | Future | Planned | Hardened Integrity | Forensic analytics (DuckLake). At-rest encryption for the Mixer's analytics database (DuckDB and Parquet). Durable and shared ticket stores (`local_durable`, `shared`). A per-destination circuit breaker, and peer heartbeats. |
