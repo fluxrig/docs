@@ -214,10 +214,12 @@ topology validation. The output is plain text. View it with the `likec4` CLI.
 fluxrig scenario calm payment_flow.yaml
 ```
 
-The command writes the topology of the scenario as a [CALM](https://calm.finos.org) 1.3 architecture, in `build/calm/payment_flow.architecture.json`. It describes the same topology as `viz`: the Racks, the gears deployed to them, the wires, the sockets and the Mixer.
+The command writes the topology of the scenario as a [CALM](https://calm.finos.org) 1.4 architecture, in `build/calm/payment_flow.architecture.json`. It describes the same topology as `viz`: the Racks, the gears deployed to them, the wires, the sockets and the Mixer.
 
-- A Rack and the Mixer are `system` nodes, and a gear is a `service`. A zone (from the `region` label of a Rack) is a `network`. The outside of the socket of an I/O gear is an `actor`.
+- A Rack and the Mixer are `system` nodes, and a gear is a `service`. A zone is a `network`: by default one for each value of the `region` label of the Racks, or one for each level that `meta.placement` lists, nested. The outside of the socket of an I/O gear is an `actor`.
 - A gear is `deployed-in` its Rack. A gear with no deploy target runs on every Rack and is in a container of its own.
+- What joins two nodes is an interface of a node. A gear has one of type `port` for each port that a wire names. An I/O gear has one of type `socket`, with its role, protocol, host and port. The Mixer has one of type `bus`. A `connects` relationship names the interfaces that it joins.
+- The socket of an ISO 8583 gear names the exact spec of its messages in `message-specification`: the version that the spec declares and the SHA-256 of its bytes. The spec is the one in the `spec_path` of the codecs wired to the gear. When the codecs name different specs, the socket names none.
 - The `metadata` of each node holds what belongs to fluxrig, under the key `fluxrig`: its kind, the type and category of a gear, and the name of the Rack. The `unique-id` of a Rack is its name.
 - A wire that names a gear no one defines becomes a node of kind `missing`, and the command reports each irregularity on stderr.
 
@@ -225,8 +227,23 @@ The command writes the topology of the scenario as a [CALM](https://calm.finos.o
 
 - `-o, --out` - Output directory (default: `build/calm`)
 - `--stdout` - Write the architecture to standard output instead of a file
+- `--spec-base-url` - Address that the specs are published under. The document then says where each spec can be read
 
-A running Mixer serves the architecture of its active scenario at `GET /api/v1/topology/calm`.
+With the address of the spec, the socket also follows the interface definition [`iso8583-tcp.json`](https://fluxrig.org/schemas/calm/iso8583-tcp.json), in `definition-url` and `config`. The definition is a [proposal to CALM](https://github.com/finos/calm-schema/issues/75), and it can change.
+
+```bash
+fluxrig scenario calm examples/scenarios/payment_switch_two_regions.yaml \
+  --spec-base-url https://raw.githubusercontent.com/jaab-tech/fluxrig/v0.21.0
+```
+
+The CALM CLI loads definitions only from hosts that it is told to trust. Allow this one once, and then validate:
+
+```bash
+calm init-config --allowed-remote-hosts fluxrig.org
+calm validate -a build/calm/payment_switch_two_regions.architecture.json
+```
+
+A running Mixer serves the architecture of its active scenario at `GET /api/v1/topology/calm`. It reads each spec from its content store, and gives the address of the spec when [`api.public_url`](configuration.md) is set.
 
 ### Operations & simulation examples
 

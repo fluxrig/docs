@@ -318,6 +318,7 @@ Mixer REST API settings.
 | `read_header_timeout` | `string` | `"3s"` | Deadline for reading request headers, which bounds a slow-header client. |
 | `control_confirm_timeout` | `string` | `"2s"` | How long a simulator control command (`/api/v1/control/sim/{action}`) waits for a gear to acknowledge it before the request answers that nobody is listening. |
 | `approval_push_timeout` | `string` | `"10s"` | How long the push of the active scenario to a Rack that an operator approves may take. The push continues if the client that asked for the approval disconnects. |
+| `public_url` | `string` | `""` | Address that other systems reach this API at, for example behind a proxy: an `http` or `https` URL with no user, query or fragment. The CALM document of a scenario uses it to say where each message specification can be read. |
 | `tls_cert_file` | `string` | `""` | Server certificate. The API serves HTTPS when this and `tls_key_file` are both set. |
 | `tls_key_file` | `string` | `""` | Server private key. |
 | `auth_token` | `string` | `""` | Bearer token required as `Authorization: Bearer <token>` on every route but `/api/v1/health`. A browser session started with it (see `session_ttl`) is accepted in its place. The Mixer refuses to start with this unset unless `auth_disabled_dangerously` is set. |
