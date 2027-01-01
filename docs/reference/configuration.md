@@ -113,7 +113,7 @@ Rack-specific settings.
 | `kind` | `string` | `""` | **Node Kind**. Empty for a Rack. `robot-runner` enrolls a node that runs test suites: the Mixer approves it like a Rack and never sends it a scenario. The node starts only if its binary has code for the kind. The Mixer keeps the kind of the first enrollment. |
 | `ip` | `string` | `""` | **Manual IP Override**. If empty, the Rack autodetects its local primary IP via `netutil`. |
 | `max_hops` | `int` | `64` | **Max Routing Hops**. Prevents infinite loops. |
-| `max_payload_size`| `int` | `2097152` | **Max Payload Size (Bytes)**. Default: 2MB. |
+| `max_payload_size`| `int` | `2097152` | **Max Payload Size (Bytes)**. Default: 2 MiB. It counts the payload, the metadata, and the text and bytes of the data, also inside maps and lists. A larger message is an error for the gear that sends it. Keep it at or below `mixer.max_payload_size`, which sizes the bus. |
 | `enrollment_timeout` | `string` | `"15s"` | Timeout for enrollment handshake. |
 | `heartbeat_interval` | `string` | `"30s"` | Frequency of Registry heartbeats. |
 | `enrollment_interval` | `string` | `"2s"` | Wait between enrollment attempts while a Rack is not yet adopted. |
@@ -204,6 +204,7 @@ Configuration for the underlying transport bus.
 | `telemetry.base_subject` | `string` | `"flux.telemetry"` | Bus subject prefix telemetry batches are published on. |
 | `telemetry.batch_interval` | `string` | `"5s"` | How often a batch is flushed to the Mixer. On the Mixer it is also how often telemetry is flushed to persistent storage. |
 | `telemetry.max_batch_size` | `int` | `512` | Records per batch before it is flushed early. Also the most metric points in one message: a Rack sends each metrics export as one or more messages of this size. |
+| `telemetry.trace_sample_ratio` | `float` | `1.0` | Rack only. Share of the traces that the Rack records, from `0` (none) to `1` (all). A value outside that range fails the start. Metrics count every message whatever it is. See [How many traces to record](telemetry_analytics.md#how-many-traces-to-record). |
 | `telemetry.stream_name` | `string` | `"flux-telemetry"` | Name of the JetStream stream that holds the telemetry batches. |
 | `telemetry.disabled` | `bool` | `false` | Turns telemetry off. Also settable with `FLUXRIG_DISABLE_TELEMETRY`. |
 | `telemetry.metrics.host_enabled` | `bool` | `false` | Collect host metrics (CPU, memory, disk, network). |
@@ -254,7 +255,7 @@ General Mixer settings.
 | Field | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `max_hops` | `int` | `64` | **Global Max Hops**. |
-| `max_payload_size`| `int` | `2097152` | **Global Max Payload (Bytes)**. |
+| `max_payload_size`| `int` | `2097152` | **Global Max Payload (Bytes)**. The bus of the Mixer takes messages of this size and 1 MiB more for the envelope, 64 MiB at most. An external NATS keeps its own `max_payload`, 1 MiB by default: raise it there. |
 | `startup_scenario` | `string` | `""` | Scenario reference to load on startup. |
 | `scenario_wait_timeout` | `string` | `"15s"` | Time to wait for Racks to converge when activating a scenario. |
 | `forward_timeout` | `string` | `"5s"` | With `registry.lease_enabled`, how long a Mixer that does not hold the lease waits for the holder to answer a control write that it forwards. It also bounds the read of the lease for `/health`, and each read and write of a browser session in `registry.session_bucket`. Set it to cover a round trip between the sites plus the write of the holder. |
@@ -335,7 +336,7 @@ Mixer REST API settings.
 | `tap_ttl` | `string` | `"2m"` | Time to live of a tap when the request gives none. The Rack caps it at its `rack.tap.max_ttl`. |
 
 #### [Planned] `[Tap.store]`
-Stored tap records. A tap can ask for a `keep`, a duration such as `"2h"`. The Rack then sends a second copy of each record, and the Mixer keeps that copy for the keep. A renewal without a `keep` does not change it, and a `keep` of `"0s"` stops it. The Mixer that holds the write lease writes the copies as Parquet files under `<store.dir>/taps`, in one directory for each Rack, gear, port and hour. The telemetry retention does not remove them: each record expires by its own keep.
+Stored tap records. A tap can ask for a `keep`, a duration such as `"2h"`. The Rack then sends a second copy of each record, and the Mixer keeps that copy for the keep. A renewal without a `keep` does not change it, and a `keep` of `"0s"` stops it. The Mixer that holds the write lease writes the copies as Parquet files under `<store.dir>/taps`, in one directory for each Rack, gear, port and hour. A Rack holds up to 32 MiB of copies while the bus is away and sends them when it is back. What does not fit is lost: the Rack logs how many, and counts them in `flux.tap.records_lost`. The telemetry retention does not remove them: each record expires by its own keep.
 
 | Field | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
@@ -343,10 +344,10 @@ Stored tap records. A tap can ask for a `keep`, a duration such as `"2h"`. The R
 | `stream` | `string` | `"flux-tap-records"` | The stream that holds the copies until the Mixer writes them. |
 | `max_keep` | `string` | `"24h"` | Longest keep. The Mixer caps a longer keep at this value. It is also the max age of the stream: a copy that no Mixer wrote in that time is lost. |
 | `keep_clear` | `bool` | `false` | Keeps the records of a clear tap clear. Off, the Rack masks the copy it sends to keep, and the Mixer stores the records as a read session sees them. |
-| `max_rows` | `int` | `1000000` | Records kept for each Rack. Past it, the Mixer removes the oldest files of that Rack first. |
+| `max_rows` | `int` | `1000000` | Records kept for each Rack. Past it, the Mixer removes the oldest files of that Rack first, also before the `keep` of their records ends, and logs a warning once an hour. |
 | `max_bytes` | `int` | `1073741824` | Largest size of the stream on disk, in bytes. |
 | `batch_interval` | `string` | `"5s"` | How often the Mixer writes the copies it read. The Mixer confirms a batch to the stream only after it writes the files of the batch. A Mixer that stops loses no copies: the next lease holder writes the batch again. |
-| `sweep_interval` | `string` | `"1m"` | How often the Mixer removes the files whose records all expired, and the oldest files of a Rack over `max_rows`. |
+| `sweep_interval` | `string` | `"1m"` | How often the Mixer removes the files whose records all expired, and the oldest files of a Rack over `max_rows`. It also joins small files, up to 20,000 records each, so a search opens fewer. |
 | `max_page` | `int` | `1000` | Most records that one read of `GET /api/v1/taps/records` returns. |
 
 #### `[Wasm]` (Mixer)
@@ -632,8 +633,8 @@ The Parquet columns are the columns of the table:
 | `span_id` | `TEXT` | Span ID. |
 | `parent_span_id` | `TEXT` | Parent span ID. Empty for a root span. |
 | `name` | `TEXT` | Operation name. |
-| `kind` | `TEXT` | OpenTelemetry span kind. |
-| `status_code` | `TEXT` | OpenTelemetry status code. |
+| `kind` | `TEXT` | OpenTelemetry span kind, for example `producer`, `consumer` or `internal`. |
+| `status_code` | `TEXT` | OpenTelemetry status: `Error` when a gear did not process the message, otherwise `Unset`. |
 | `status_message` | `TEXT` | Status description, when there is an error. |
 | `attributes` | `TEXT` | Span attributes, as JSON. |
 
@@ -641,12 +642,12 @@ The Parquet columns are the columns of the table:
 
 | Column | Type | Description |
 |--------|------|-------------|
-| `timestamp` | `TIMESTAMP` | When the value was recorded. |
+| `timestamp` | `TIMESTAMP` | When the value was measured. |
 | `entity_id` | `UUID` | The Rack or Mixer that recorded it. |
 | `entity_name` | `TEXT` | The name of the Rack or Mixer. |
 | `name` | `TEXT` | Metric name, for example `flux.gear.messages_in`. |
 | `description` | `TEXT` | Metric description. |
-| `type` | `TEXT` | The kind of instrument, for example a counter or a histogram. |
+| `type` | `TEXT` | `counter` or `gauge`. A `counter` holds what was counted since the point before it, so add its points. A `gauge` holds the value at that time. |
 | `value` | `DOUBLE` | The value. |
 | `unit` | `TEXT` | The unit, when the instrument declares one. |
 | `attributes` | `TEXT` | Dimensions, as JSON. |

@@ -331,6 +331,26 @@ The hot lane changes this for an operator:
 *   **A slow consumer slows the emitter.** Each hot wire holds `rack.lane_queue_size` messages (1024 by default). A gear that emits into a full queue waits `rack.lane_send_timeout` (5 seconds by default). It then gets an error, as it would from a bus that does not answer. Gears that hand messages to each other in a cycle can fill each other's queues. The timeout turns that into an error and not a stall.
 *   **A stop that you ask to be graceful delivers what the queue holds**, within `rack.drain_timeout`. A crash does not.
 
+### Retries on the guaranteed lane
+
+When a gear fails on a message of a guaranteed wire, the bus delivers the message again, five deliveries in all. After the fifth it goes to the dead letter stream. By default each retry comes at once, so all five can pass while the peer of a gear is away for a moment.
+
+The optional `retry_wait` field of a wire puts a pause before each retry. The pause doubles each time: with `retry_wait: "1s"` the retries come after 1, 2, 4 and 8 seconds. The maximum is `30s`.
+
+*   **Use it for a flow that can arrive late**, such as advices, notifications or settlement records.
+*   **Leave it out for a request that somebody waits for.** An authorization delivered 15 seconds later reaches the issuer after the terminal gave up.
+*   **Later messages do not wait.** They pass the one that waits for its retry, so the order of the wire changes.
+
+The Mixer rejects at import a `retry_wait` on a hot wire, which delivers each message once.
+
+```yaml
+wires:
+  - from: "gateway.advice"
+    to: "host.in"
+    lane: "guaranteed"
+    retry_wait: "1s"
+```
+
 ### Example: choosing a lane
 
 ```yaml

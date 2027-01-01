@@ -66,6 +66,15 @@ GROUP BY name, type
 ORDER BY name;
 ```
 
+```sql
+-- Messages that a gear did not process, from their spans
+SELECT start_time, entity_name, name, trace_id
+FROM read_parquet('telemetry/spans/**/*.parquet')
+WHERE status_code = 'Error'
+ORDER BY start_time DESC
+LIMIT 20;
+```
+
 The rows that the Mixer received after its last flush are still in its DuckDB tables, not in a file. `telemetry.batch_interval` sets how often it flushes.
 
 ## Metrics
@@ -81,6 +90,10 @@ The Racks and the Mixer record these metrics with OpenTelemetry:
 * `flux.port.bytes_in`, `flux.port.bytes_out`, `flux.port.connections_active`, `flux.port.connections_total`: bytes and connections at the socket gears, by gear type.
 * `flux.nats.publish_latency_ms`: how long a publish to the bus takes.
 * `flux.nats.publish_errors`, `flux.bus.publish_errors`: publishes that failed.
+* `flux.telemetry.spans_unsent`: spans that did not get to the bus. It is a minimum: it does not count an export that timed out, which can still arrive.
+* `flux.tap.records_lost`: tap records to store that did not get to the bus.
+
+A count is a delta: each point holds what was counted since the point before it. To get a total, add the points. A gear with no messages sends no point, so a gap in a count means zero.
 
 A Rack exports its metrics every `telemetry.batch_interval`, in batches of at most `telemetry.max_batch_size` points. The Mixer applies each batch to its live metrics in one step. When the points of a Rack fit in one batch, a read of the live metrics shows all its counts from one export. Thus the count of a wire and the count of its target gear agree.
 
@@ -89,7 +102,56 @@ Bus counters, by subject:
 * `flux.nats.messages_published`, `flux.nats.bytes_published`: what the Rack or Mixer put on the bus. The byte counter covers the raw publish path (where the size is in hand). The message counter covers every publish.
 * `flux.nats.messages_received`, `flux.nats.bytes_received`: what a subscriber took off the bus, including raw subscriptions (the Coat Check daemon). The byte counter covers the raw path, where the payload carries its own length.
 
-Neither process serves a Prometheus scrape endpoint. To put the metrics on a Prometheus dashboard, set `observability.storage.type = "otlp"` and send them to an [OpenTelemetry Collector](https://opentelemetry.io/docs/collector/) that exports to Prometheus.
+Neither process serves a Prometheus scrape endpoint. To put the metrics on a Prometheus dashboard, set `observability.storage.type = "otlp"` and send them to an [OpenTelemetry Collector](https://opentelemetry.io/docs/collector/) that exports to Prometheus. The Mixer sends counts to the collector as delta sums. Prometheus takes cumulative sums, so add the `deltatocumulative` processor to the collector.
+
+## How many traces to record
+
+`telemetry.trace_sample_ratio` sets the share of traces that a Rack records, from `0` to `1`. The default is `1`: every trace.
+
+```toml
+[telemetry]
+trace_sample_ratio = 0.1   # one trace in ten
+```
+
+`FLUXRIG_TELEMETRY_TRACE_SAMPLE_RATIO` sets it from the environment. The Rack reads it when it starts.
+
+### Why the setting exists
+
+A metric has one point for each gear and interval, however many messages pass. A trace has several spans for **each message**: one when a gear processes it and one when a gear emits it. So the volume of metrics depends on the scenario, and the volume of spans depends on the traffic. At high volume, spans are most of the telemetry. The Rack must build them, the bus must carry and store them, and the Mixer must write them to disk.
+
+This is the CPU of the Mixer, as a share of one core, in one measurement:
+
+| Messages a second | All traces (`1`) | One in ten (`0.1`) |
+| ---: | ---: | ---: |
+| 500 | 59% | 33% |
+| 2,000 | 81% | 24% |
+
+Conditions: one Mixer and two Racks on one Intel Core i7-6800K host, an ISO 8583 request and its reply for each message, 16 spans for each message, average of 25 seconds. The host changes its clock speed with the load, so compare the two columns of a row, not the rows. Measure your own scenario before you size a host.
+
+### Why the default is every trace
+
+At low volume, spans cost little and a missing trace costs an investigation. A share below `1` is a decision to not have some of the traces, so it is yours to make. The Rack never lowers the share by itself.
+
+### What a lower share changes
+
+* **Counts stay exact.** Metrics do not come from spans. `flux.gear.messages_in`, `flux.gear.errors` and the processing times cover every message.
+* **Logs stay complete.** A message that a gear does not process is in the log with its `flux_id`, whether its trace was recorded or not.
+* **Every message keeps its trace ID.** The ID is still in the message and in its tap records.
+* **Most failed messages have no trace.** The Rack decides when the trace starts, before it knows how the message ends. It cannot keep only the traces with an error. To keep every trace with an error, record all of them, export with `otlp`, and use tail sampling in the collector.
+* **Do not count messages from spans.** With a share of `0.1`, a query on the spans sees about one message in ten.
+
+### Which Rack decides
+
+The Rack where a trace starts decides for the whole trace. The decision travels with the message, and the next Racks follow it, whatever their own share is. So a trace is recorded on every Rack or on none. Set the same share on every Rack that can start a trace.
+
+A message that leaves through a socket and comes back starts a new trace, and that trace has a decision of its own. With a share below `1`, you can have the trace of a request and not the trace of its reply.
+
+### Which value to use
+
+1. Keep `1` while you develop and test, and in production while the Mixer has CPU and disk to spare.
+2. Look at `flux.telemetry.spans_unsent`. When it grows while the bus is available, the Rack makes more spans than it can send.
+3. Lower the share until it stays at zero and the store grows at a rate you accept. `0.1` and `0.01` are common first values.
+4. Use `0` only when nobody reads the traces.
 
 ## The TRACE log level
 
