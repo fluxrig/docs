@@ -38,7 +38,7 @@ The telemetry tap lives embedded in the single Rack binary. No separate sidecar/
 
 **fluxrig** achieves broad visibility by generating three distinct telemetry types for every transaction, fully compliant with the **OpenTelemetry (OTel)** standard.
 
-1.  **Traces**: Distributed spans following a request across the entire system.
+1.  **Traces**: Distributed spans following a request across the entire system. The Rack records all of them by default, or [the share you set](../reference/telemetry_analytics.md#how-many-traces-to-record).
 2.  **Metrics**: Latency and throughput as histograms rather than averages (latency, throughput, error rates).
 3.  **Logs**: Structured, context-rich events attached directly to the transaction trace span for surgical root-cause analysis.
 
@@ -56,7 +56,12 @@ To bridge the gap between business operations and technical troubleshooting, eve
 The Rack writes logs to a local write-ahead log. It ships them to the Mixer
 when the bus is reachable. The log is capped at `store.wal_max_size_mb` (500 by
 default): past the cap, the Rack drops the oldest lines. The Rack exports
-metrics and traces over the bus. It does not keep them while the bus is away.
+metrics and traces over the bus. While the bus is away it keeps metrics in
+memory, up to 20,000 points, and sends them when the bus is back. It keeps only
+a short queue of spans.
+
+When the Mixer starts again, it stores the telemetry that was in the stream when
+it stopped.
 
 ```mermaid
 graph LR
@@ -103,9 +108,17 @@ Messages and telemetry travel apart, so telemetry does not slow a message down:
 | Messages between gears on one Rack | The `hot` lane, through the memory of the Rack | Not affected. They do not use the bus. |
 | Messages to another Rack, or on a `guaranteed` wire | The bus, stored by JetStream before the emitting gear is told it was accepted | Parked in the outbox of the Rack, in memory, up to `rack.outbox_max_messages` (10000 by default). Past that, the oldest is dropped and counted. A parked message does not survive a restart of the Rack. |
 | Logs | The local WAL, then the bus | Kept in the WAL up to `store.wal_max_size_mb`. Past that, the oldest lines are dropped. |
-| Metrics and spans | Batches over the bus | Not kept. |
+| Metrics | Batches over the bus | Kept in memory, up to 20,000 points. Past that, the oldest are dropped and the Rack logs a warning. |
+| Spans | Batches over the bus | A queue of 2,048. Past that, new spans are dropped. The Rack logs how many, and counts them in `flux.telemetry.spans_unsent`. |
+| Tap records to store | Batches over the bus, confirmed by the stream | Kept in memory, up to 32 MiB. Past that, new records are dropped. The Rack logs how many, and counts them in `flux.tap.records_lost`. |
 
 See [lanes](../reference/scenario.md#lanes) and the [`[Rack]` settings](../reference/configuration.md#rack) for the outbox.
+
+### A crash and a power cut
+A process that stops or crashes loses nothing the bus accepted: the operating system still writes it to the disk. A power cut also loses what was not on the disk yet:
+
+*   **Stored tap records and local telemetry files**: The Mixer forces them to the disk before it confirms the records to the stream, or deletes the rows from its database.
+*   **The bus**: The embedded NATS forces its data to the disk every 2 minutes, so a power cut can lose the newest messages. On an external NATS cluster with `snake.replicas` above 1, each message has a copy on other servers, which covers a power cut at one of them. The cluster operator can also set `sync_interval` there.
 
 ### Rate limits
 
